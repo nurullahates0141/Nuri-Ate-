@@ -86,7 +86,7 @@
 
   function teacherOptionNumber(teacher, weekday, placeId) {
     const week = currentWeek();
-    if (Scheduler.isCiftCell(week, weekday, placeId)) {
+    if (Scheduler.isCiftCell(week, weekday, placeId, state)) {
       const assigned = Scheduler.ciftNumberAt(state, state.currentWeekStart, weekday, placeId, teacher.id);
       if (assigned) return assigned;
     }
@@ -198,7 +198,7 @@
     const assignment = assignmentOf(map, day.id, place.id);
     const selected = assignment ? assignment.teacherId : "";
     const teacher = Model.teacherById(state, selected);
-    const cift = Scheduler.isCiftCell(week, day.id, place.id);
+    const cift = Scheduler.isCiftCell(week, day.id, place.id, state);
     const fromTab = cift && week.ciftPlaces && week.ciftPlaces[day.id + ":" + place.id] === "tab";
     const red = Boolean(cift && teacher);
     return (
@@ -481,6 +481,7 @@
       placeSelect.innerHTML = state.places
         .slice()
         .sort((a, b) => a.order - b.order)
+        .filter((p) => !Model.isCiftExemptPlace(p))
         .map((p) => '<option value="' + p.id + '">' + escapeHtml(Model.placeLabel(p)) + "</option>")
         .join("");
       if (previousPlace && Array.from(placeSelect.options).some((opt) => opt.value === previousPlace)) {
@@ -856,7 +857,12 @@
       if (!cell) return;
       event.preventDefault();
       const week = currentWeek();
-      const on = Scheduler.toggleCiftCell(week, Number(cell.dataset.weekday), cell.dataset.place);
+      const placeId = cell.dataset.place;
+      if (Model.isCiftExemptPlaceId(state, placeId)) {
+        toast("Bu yer çift nöbete girmez.");
+        return;
+      }
+      const on = Scheduler.toggleCiftCell(week, Number(cell.dataset.weekday), placeId, state);
       persist();
       toast(on ? "Hücre çift nöbet yeri oldu." : "Çift nöbet yeri kaldırıldı.");
     });
@@ -948,6 +954,10 @@
       }
       const teacher = Model.teacherById(state, teacherId);
       const place = Model.placeById(state, placeId);
+      if (Model.isCiftExemptPlace(place)) {
+        toast("Bu yer çift nöbete girmez.");
+        return;
+      }
       if (!teacher || !place || !Scheduler.eligibleForPlace(teacher, place, Model.poolTeachers(state))) {
         toast("Bu öğretmen bu yere yazılamaz.");
         return;

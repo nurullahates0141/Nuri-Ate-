@@ -294,9 +294,16 @@
       week.ciftPlaces = week.ciftPlaces && typeof week.ciftPlaces === "object" ? week.ciftPlaces : {};
       if (!Object.keys(week.ciftPlaces).length) {
         week.assignments.forEach(function (a) {
-          if (a.red) week.ciftPlaces[a.weekday + ":" + a.placeId] = true;
+          if (a.red && !isCiftExemptPlaceId(state, a.placeId)) week.ciftPlaces[a.weekday + ":" + a.placeId] = true;
         });
       }
+      Object.keys(week.ciftPlaces).forEach(function (cellKey) {
+        const placeId = String(cellKey).split(":")[1] || "";
+        if (isCiftExemptPlaceId(state, placeId)) delete week.ciftPlaces[cellKey];
+      });
+      week.assignments.forEach(function (a) {
+        if (isCiftExemptPlaceId(state, a.placeId)) a.red = false;
+      });
       week.keepSampleExits = Boolean(week.keepSampleExits) || (
         key === "2026-12-21" && week.generatedAt === "2026-12-21T08:00:00.000Z"
       );
@@ -329,6 +336,23 @@
 
   function placeById(state, id) {
     return state.places.find(function (p) { return p.id === id; }) || null;
+  }
+
+  function isCiftExemptPlace(place) {
+    if (!place) return false;
+    return (
+      place.id === "yer_idareci" ||
+      place.id === "yer_ana_sabah" ||
+      place.id === "yer_ana_oglen" ||
+      place.role === "idareci" ||
+      place.role === "anasinifi_sabah" ||
+      place.role === "anasinifi_oglen"
+    );
+  }
+
+  function isCiftExemptPlaceId(state, placeId) {
+    if (placeId === "yer_idareci" || placeId === "yer_ana_sabah" || placeId === "yer_ana_oglen") return true;
+    return isCiftExemptPlace(state ? placeById(state, placeId) : null);
   }
 
   function dateForWeekday(weekStart, weekday) {
@@ -489,6 +513,8 @@
     touch: touch,
     teacherById: teacherById,
     placeById: placeById,
+    isCiftExemptPlace: isCiftExemptPlace,
+    isCiftExemptPlaceId: isCiftExemptPlaceId,
     weekdayName: weekdayName,
     placeLabel: placeLabel,
     dateForWeekday: dateForWeekday,

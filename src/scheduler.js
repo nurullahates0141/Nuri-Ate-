@@ -376,7 +376,12 @@
       });
     });
 
-    const doubles = teachers.filter(function (t) { return (weekCount[t.id] || 0) >= 2; });
+    const doubles = teachers.filter(function (t) {
+      const count = assignments.filter(function (a) {
+        return a.teacherId === t.id && !Model.isCiftExemptPlaceId(state, a.placeId);
+      }).length;
+      return count >= 2;
+    });
     if (doubles.length) {
       warnings.push(doubles.length + " öğretmen bu hafta birden fazla nöbet tutuyor. Çift nöbet sekmesine bakın.");
     }
@@ -514,11 +519,13 @@
     return week.assignments.filter(function (a) { return a.teacherId === teacherId; }).length;
   }
 
-  function isCiftCell(week, weekday, placeId) {
+  function isCiftCell(week, weekday, placeId, state) {
+    if (Model.isCiftExemptPlaceId(state, placeId)) return false;
     return Boolean(week && week.ciftPlaces && week.ciftPlaces[Model.cellKey(weekday, placeId)]);
   }
 
-  function toggleCiftCell(week, weekday, placeId) {
+  function toggleCiftCell(week, weekday, placeId, state) {
+    if (Model.isCiftExemptPlaceId(state, placeId)) return false;
     week.ciftPlaces = week.ciftPlaces || {};
     const key = Model.cellKey(weekday, placeId);
     if (week.ciftPlaces[key]) delete week.ciftPlaces[key];
@@ -533,7 +540,7 @@
       const places = (state.places || []).slice().sort(function (a, b) { return a.order - b.order; });
       Model.WEEKDAYS.forEach(function (day) {
         places.forEach(function (place) {
-          if (!isCiftCell(week, day.id, place.id)) return;
+          if (Model.isCiftExemptPlace(place) || !isCiftCell(week, day.id, place.id, state)) return;
           const assignment = ((week && week.assignments) || []).find(function (a) {
             return a.weekday === day.id && a.placeId === place.id;
           });

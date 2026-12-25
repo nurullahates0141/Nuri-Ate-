@@ -176,13 +176,44 @@ describe("nöbet çizelgesi üretici", () => {
       warnings: [],
       ciftPlaces: {},
     };
-    Scheduler.toggleCiftCell(state.weeks[weekStart], 1, "yer_ana_sabah");
-    Scheduler.toggleCiftCell(state.weeks[weekStart], 1, "yer_ana_oglen");
-    Scheduler.toggleCiftCell(state.weeks[weekStart], 1, "yer_idareci");
+    assert.equal(Scheduler.toggleCiftCell(state.weeks[weekStart], 1, "yer_ana_sabah", state), false);
+    assert.equal(Scheduler.toggleCiftCell(state.weeks[weekStart], 1, "yer_ana_oglen", state), false);
+    assert.equal(Scheduler.toggleCiftCell(state.weeks[weekStart], 1, "yer_idareci", state), false);
+    assert.equal(Scheduler.isCiftCell(state.weeks[weekStart], 1, "yer_ana_sabah", state), false);
+    assert.equal(Scheduler.isCiftCell(state.weeks[weekStart], 1, "yer_ana_oglen", state), false);
+    assert.equal(Scheduler.isCiftCell(state.weeks[weekStart], 1, "yer_idareci", state), false);
     const records = Scheduler.doubleDutyReport(state, weekStart).records.map((r) => r.placeName);
-    assert.ok(records.includes("ANASINIFI SABAH"));
-    assert.ok(records.includes("ANASINIFI ÖĞLEN"));
-    assert.ok(records.includes("NÖBETÇİ İDARECİ"));
+    assert.equal(records.includes("ANASINIFI SABAH"), false);
+    assert.equal(records.includes("ANASINIFI ÖĞLEN"), false);
+    assert.equal(records.includes("NÖBETÇİ İDARECİ"), false);
+  });
+
+  it("idareci ve anasınıfı görevlerini çift nöbet saymaz", () => {
+    const state = Model.sampleState();
+    const weekStart = "2026-12-21";
+    const week = state.weeks[weekStart];
+    week.ciftPlaces["1:yer_idareci"] = true;
+    week.ciftPlaces["1:yer_ana_sabah"] = "tab";
+    week.ciftPlaces["1:yer_ana_oglen"] = true;
+    week.assignments.forEach((assignment) => {
+      if (assignment.placeId === "yer_idareci" || assignment.placeId === "yer_ana_sabah" || assignment.placeId === "yer_ana_oglen") {
+        assignment.red = true;
+      }
+    });
+    const normalized = Model.normalizeState(state);
+    const saved = normalized.weeks[weekStart];
+    assert.equal(saved.ciftPlaces["1:yer_idareci"], undefined);
+    assert.equal(saved.ciftPlaces["1:yer_ana_sabah"], undefined);
+    assert.equal(saved.ciftPlaces["1:yer_ana_oglen"], undefined);
+    saved.assignments
+      .filter((assignment) => assignment.placeId === "yer_idareci" || assignment.placeId === "yer_ana_sabah" || assignment.placeId === "yer_ana_oglen")
+      .forEach((assignment) => assert.equal(assignment.red, false));
+    const records = Scheduler.doubleDutyReport(normalized, weekStart).records.map((record) => record.placeName);
+    assert.equal(records.includes("NÖBETÇİ İDARECİ"), false);
+    assert.equal(records.includes("ANASINIFI SABAH"), false);
+    assert.equal(records.includes("ANASINIFI ÖĞLEN"), false);
+    assert.ok(records.includes("BAHÇE KAPI"));
+    assert.equal(Scheduler.isCiftCell(saved, 5, "yer_bahce_kapi", normalized), true);
   });
 
   it("çıkış nöbetini yalnızca ortaokul öğretmenlerine ve yer yakınlığına göre verir", () => {
