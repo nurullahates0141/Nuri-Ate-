@@ -258,6 +258,9 @@
           if (a.red) week.ciftPlaces[a.weekday + ":" + a.placeId] = true;
         });
       }
+      week.keepSampleExits = Boolean(week.keepSampleExits) || (
+        key === "2026-12-21" && week.generatedAt === "2026-12-21T08:00:00.000Z"
+      );
       state.weeks[key] = week;
     });
     state.principalName = String(state.principalName || "Oktay ŞİRİN");
@@ -265,6 +268,9 @@
     state.instructions = Array.isArray(state.instructions) && state.instructions.length
       ? state.instructions
       : DEFAULT_INSTRUCTIONS.slice();
+    if (state.instructions[0] === "Deneme görev notu.") {
+      state.instructions[0] = DEFAULT_INSTRUCTIONS[0];
+    }
     if (!state.currentWeekStart) {
       state.currentWeekStart = isoDate(mondayOf(new Date()));
     }
@@ -413,6 +419,7 @@
       assignments: assignments,
       warnings: [],
       ciftPlaces: ciftPlaces,
+      keepSampleExits: true,
     };
     return state;
   }

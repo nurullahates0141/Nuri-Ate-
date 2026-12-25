@@ -708,6 +708,7 @@
     week.assignments = result.assignments;
     week.warnings = result.warnings;
     week.ciftPlaces = keptCift;
+    week.keepSampleExits = false;
     week.generatedAt = new Date().toISOString();
     persist();
     toast("Çizelge oluşturuldu.");

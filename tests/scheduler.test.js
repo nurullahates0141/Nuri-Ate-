@@ -59,6 +59,12 @@ describe("nöbet çizelgesi üretici", () => {
     const teacher = state.teachers.find((t) => t.id === fridayGate.teacherId);
     assert.equal(teacher.name, "TUĞBA SAY");
     assert.equal(Scheduler.isCiftCell(week, 5, "yer_bahce_kapi"), true);
+    const mondayExit = week.assignments.find((a) => a.placeId === "yer_cikis_kat_2" && a.weekday === 1);
+    assert.equal(state.teachers.find((t) => t.id === mondayExit.teacherId).name, "ELİF HOROZ");
+    assert.equal(state.instructions[0], "Öğretmenler nöbetlerini nöbet yönergesine uygun olarak tutarlar.");
+    Scheduler.refreshCikis(state, "2026-12-21", 1);
+    const keptExit = state.weeks["2026-12-21"].assignments.find((a) => a.placeId === "yer_cikis_kat_2" && a.weekday === 1);
+    assert.equal(state.teachers.find((t) => t.id === keptExit.teacherId).name, "ELİF HOROZ");
   });
 
   it("nöbetçi idareci sırasını haftadan haftaya ters çevirir", () => {
@@ -189,6 +195,7 @@ describe("nöbet çizelgesi üretici", () => {
     ]);
 
     const sampleWeek = state.weeks["2026-12-21"];
+    sampleWeek.keepSampleExits = false;
     Scheduler.refreshCikis(state, "2026-12-21");
     function exitName(weekday, placeId) {
       const assignment = sampleWeek.assignments.find((a) => a.weekday === weekday && a.placeId === placeId);
