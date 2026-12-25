@@ -346,22 +346,58 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(Scheduler.ciftNumberAt(state, weekStart, 2, "yer_kat_1", "t0"), 2);
   });
 
-  it("çift nöbet yalnızca ana çizelgede işaretlenen hücreyi sayar", () => {
+  it("çift nöbet yalnızca işaretlenen hücreye yazılan öğretmeni sayar", () => {
     const state = Model.sampleState();
     const tarik = state.teachers.find((teacher) => teacher.name === "TARIK B. ÇALIKOĞLU");
     const tugba = state.teachers.find((teacher) => teacher.name === "TUĞBA SAY");
     const semih = state.teachers.find((teacher) => teacher.name === "SEMİH TEMEL");
     const fatma = state.teachers.find((teacher) => teacher.name === "FATMA KOÇ");
-    assert.equal(Scheduler.ciftCount(state, tarik.id), 1);
-    assert.equal(Scheduler.ciftCount(state, tugba.id), 1);
+    assert.equal(Scheduler.ciftCount(state, tarik.id), 2);
+    assert.equal(Scheduler.ciftCount(state, tugba.id), 2);
     assert.equal(Scheduler.ciftCount(state, semih.id), 0);
     assert.equal(Scheduler.ciftCount(state, fatma.id), 0);
     const report = Scheduler.doubleDutyReport(state, "2026-12-21");
-    assert.equal(report.records.length, 3);
-    assert.deepEqual(report.records.map((record) => record.placeName).sort(), ["BAHÇE KAPI", "BAHÇE ÜST", "KAT ZEMİN"]);
+    assert.equal(report.records.length, 6);
+    assert.equal(report.records.some((record) => record.placeName === "ÇIKIŞ · BAHÇE KAPI"), true);
     assert.equal(report.visible.some((row) => row.teacher.name === "FATMA KOÇ"), false);
     assert.equal(report.visible.some((row) => row.teacher.name === "ESMANUR ÇALIŞKAN"), false);
-    assert.equal(Scheduler.toggleCiftCell(state.weeks["2026-12-21"], 1, "yer_cikis_kat_2", state), false);
+  });
+
+  it("yeni haftada çift nöbet yerlerini bir gün ilerletir ve boş bırakır", () => {
+    const state = Model.sampleState();
+    const advanced = Scheduler.advanceCiftPlaces(state.weeks["2026-12-21"].ciftPlaces);
+    assert.deepEqual(Object.keys(advanced).sort(), [
+      "1:yer_bahce_kapi",
+      "1:yer_cikis_bahce_kapi",
+      "3:yer_bahce_ust",
+      "3:yer_cikis_bahce_kapi",
+      "5:yer_cikis_kat_2",
+      "5:yer_kat_zemin",
+    ]);
+    const generated = Scheduler.generateWeek(state, "2026-12-28");
+    state.weeks["2026-12-28"] = {
+      weekStart: "2026-12-28",
+      assignments: generated.assignments,
+      warnings: generated.warnings,
+      ciftPlaces: advanced,
+      keepSampleExits: false,
+    };
+    Scheduler.clearCiftAssignments(state.weeks["2026-12-28"]);
+    Scheduler.refreshCikis(state, "2026-12-28");
+    Scheduler.clearCiftAssignments(state.weeks["2026-12-28"]);
+    Object.keys(advanced).forEach((key) => {
+      const weekday = Number(key.split(":")[0]);
+      const placeId = key.split(":")[1];
+      const assignment = state.weeks["2026-12-28"].assignments.find((item) => item.weekday === weekday && item.placeId === placeId);
+      assert.equal(assignment, undefined);
+      assert.equal(Scheduler.isCiftCell(state.weeks["2026-12-28"], weekday, placeId, state), true);
+    });
+    assert.equal(state.weeks["2026-12-28"].assignments.length, 44);
+    assert.equal(state.weeks["2026-12-21"].assignments.length, 50);
+    const again = Scheduler.advanceCiftPlaces(advanced);
+    assert.equal(again["2:yer_bahce_kapi"], true);
+    assert.equal(again["4:yer_bahce_ust"], true);
+    assert.equal(again["1:yer_kat_zemin"], true);
   });
 
   it("excel indirmesi gerçek xlsx çalışma kitabı üretir", () => {

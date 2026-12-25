@@ -476,6 +476,7 @@
     week.assignments = (week.assignments || []).filter(function (a) {
       if (!cikisIds[a.placeId]) return true;
       if (weekday && a.weekday !== Number(weekday)) return true;
+      if (week.ciftPlaces && week.ciftPlaces[a.weekday + ":" + a.placeId]) return true;
       return false;
     });
     const mainByDayPlace = {};
@@ -493,10 +494,14 @@
         return mainByDayPlace[day + ":" + placeId] || "";
       },
       getCikisTeacher: function (day, placeId) {
-        return cikisByDayPlace[day + ":" + placeId] || "";
+        const current = cikisByDayPlace[day + ":" + placeId] || "";
+        if (current) return current;
+        if (week.ciftPlaces && week.ciftPlaces[day + ":" + placeId]) return "__cift__";
+        return "";
       },
       setCikisTeacher: function (day, place, teacher) {
         if (weekday && day !== Number(weekday)) return;
+        if (week.ciftPlaces && week.ciftPlaces[day + ":" + place.id]) return;
         week.assignments.push({ weekday: day, placeId: place.id, teacherId: teacher.id, red: false });
         cikisByDayPlace[day + ":" + place.id] = teacher.id;
       },
@@ -511,11 +516,29 @@
   }
 
   function isCiftTrackPlace(state, placeId) {
-    if (Model.isCiftExemptPlaceId(state, placeId)) return false;
-    const place = state ? Model.placeById(state, placeId) : null;
-    if (place && place.section === "cikis") return false;
-    if (placeId === "yer_cikis_bahce_kapi" || placeId === "yer_cikis_kat_2") return false;
-    return true;
+    return !Model.isCiftExemptPlaceId(state, placeId);
+  }
+
+  function advanceCiftPlaces(ciftPlaces) {
+    const next = {};
+    Object.keys(ciftPlaces || {}).forEach(function (key) {
+      const split = String(key).indexOf(":");
+      if (split < 0) return;
+      const weekday = Number(String(key).slice(0, split));
+      const placeId = String(key).slice(split + 1);
+      if (!weekday || !placeId) return;
+      const advanced = weekday === 5 ? 1 : weekday + 1;
+      next[advanced + ":" + placeId] = true;
+    });
+    return next;
+  }
+
+  function clearCiftAssignments(week) {
+    const places = (week && week.ciftPlaces) || {};
+    week.assignments = ((week && week.assignments) || []).filter(function (assignment) {
+      return !places[assignment.weekday + ":" + assignment.placeId];
+    });
+    return week;
   }
 
   function isCiftCell(week, weekday, placeId, state) {
@@ -705,6 +728,8 @@
     ciftNumberAt: ciftNumberAt,
     eligibleForPlace: eligibleForPlace,
     refreshCikis: refreshCikis,
+    advanceCiftPlaces: advanceCiftPlaces,
+    clearCiftAssignments: clearCiftAssignments,
     placeDistance: placeDistance,
   };
 });

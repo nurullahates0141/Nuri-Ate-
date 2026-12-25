@@ -744,11 +744,24 @@
       return false;
     }
     const result = Scheduler.generateWeek(state, state.currentWeekStart);
-    const keptCift = week.ciftPlaces || {};
+    const previousStart = Model.isoDate(Model.addDays(Model.mondayOf(state.currentWeekStart), -7));
+    const previous = state.weeks[previousStart];
+    const advanced = previous && previous.ciftPlaces ? Scheduler.advanceCiftPlaces(previous.ciftPlaces) : {};
     week.assignments = result.assignments;
-    week.warnings = result.warnings;
-    week.ciftPlaces = keptCift;
+    week.warnings = result.warnings || [];
+    week.ciftPlaces = Object.keys(advanced).length ? advanced : week.ciftPlaces || {};
+    Scheduler.clearCiftAssignments(week);
     week.keepSampleExits = false;
+    Scheduler.refreshCikis(state, state.currentWeekStart);
+    Scheduler.clearCiftAssignments(week);
+    week.warnings = week.warnings.filter((warning) => {
+      return !Model.WEEKDAYS.some((day) =>
+        state.places.some((place) => {
+          if (!week.ciftPlaces[day.id + ":" + place.id]) return false;
+          return warning === day.name + " / " + Model.placeLabel(place) + " boş kaldı.";
+        })
+      );
+    });
     week.generatedAt = new Date().toISOString();
     persist();
     if (!week.assignments.length) {
