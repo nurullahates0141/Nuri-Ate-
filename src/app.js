@@ -1,0 +1,764 @@
+(function () {
+  const Model = window.NobetModel;
+  const Scheduler = window.NobetScheduler;
+  const Storage = window.NobetStorage;
+
+  let state = Model.emptyState();
+  let config = Model.emptyConfig();
+  let saveTimer = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  function toast(message) {
+    const el = $("toast");
+    el.textContent = message;
+    el.classList.remove("hidden");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.add("hidden"), 2600);
+  }
+
+  function persist() {
+    Model.touch(state);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      Storage.saveState(state);
+    }, 80);
+    render();
+  }
+
+  function persistNow() {
+    Model.touch(state);
+    return Storage.saveState(state);
+  }
+
+  function currentWeek() {
+    const key = state.currentWeekStart;
+    if (!state.weeks[key]) {
+      state.weeks[key] = { weekStart: key, generatedAt: null, assignments: [], warnings: [] };
+    }
+    return state.weeks[key];
+  }
+
+  function setTab(name) {
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tab === name);
+    });
+    document.querySelectorAll(".panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.id === "panel-" + name);
+    });
+  }
+
+  function setSubtab(name) {
+    document.querySelectorAll(".subtab").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.subtab === name);
+    });
+    $("sub-yer").classList.toggle("active", name === "yer");
+    $("sub-gun").classList.toggle("active", name === "gun");
+  }
+
+  function teacherOptions(selectedId) {
+    const opts = ['<option value="">—</option>'];
+    Model.poolTeachers(state)
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name, "tr"))
+      .forEach((t) => {
+        opts.push(
+          '<option value="' + t.id + '"' + (t.id === selectedId ? " selected" : "") + ">" + escapeHtml(t.name) + "</option>"
+        );
+      });
+    const selected = Model.teacherById(state, selectedId);
+    if (selected && (selected.excluded || !selected.active)) {
+      opts.push('<option value="' + selected.id + '" selected>' + escapeHtml(selected.name) + "</option>");
+    }
+    return opts.join("");
+  }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function groupLabel(group) {
+    if (group === "idareci") return "İdareci";
+    if (group === "anasinifi") return "Anasınıfı";
+    return "Öğretmen";
+  }
+
+  function renderHeader() {
+    $("schoolTitle").textContent = state.schoolName || "Nöbet Çizelgesi";
+    const ready = config.workerUrl && config.syncKey && config.syncToken;
+    $("syncBadge").textContent = ready
+      ? config.lastSyncedAt
+        ? "Senkron hazır"
+        : "Senkron ayarlı"
+      : "Yerel kayıt";
+    $("syncStatusText").textContent = config.lastSyncStatus || "";
+  }
+
+  function sheetHeaderHtml() {
+    return (
+      "<tr>" +
+      '<th class="sheet-date" data-testid="sheet-week-header">' +
+      escapeHtml(Model.sheetWeekLabel(state.currentWeekStart)) +
+      "</th>" +
+      Model.WEEKDAYS.map((d) => "<th>" + d.header + "</th>").join("") +
+      "</tr>"
+    );
+  }
+
+  function assignmentOf(map, weekday, placeId) {
+    return map[weekday + ":" + placeId] || null;
+  }
+
+  function cellHtml(day, place, map) {
+    const week = currentWeek();
+    const assignment = assignmentOf(map, day.id, place.id);
+    const selected = assignment ? assignment.teacherId : "";
+    const teacher = Model.teacherById(state, selected);
+    const cift = Scheduler.isCiftCell(week, day.id, place.id);
+    const ciftNumber = cift && teacher ? Scheduler.ciftNumberAt(state, state.currentWeekStart, day.id, place.id, teacher.id) : 0;
+    const red = Boolean(cift && teacher);
+    return (
+      '<td class="name-cell' +
+      (cift ? " is-cift" : "") +
+      (red ? " is-red" : "") +
+      '" data-testid="sheet-cell-' +
+      day.id +
+      "-" +
+      place.id +
+      '" data-weekday="' +
+      day.id +
+      '" data-place="' +
+      place.id +
+      '"><select data-testid="cell-' +
+      day.id +
+      "-" +
+      place.id +
+      '" data-weekday="' +
+      day.id +
+      '" data-place="' +
+      place.id +
+      '">' +
+      teacherOptions(selected) +
+      "</select>" +
+      (cift && teacher ? '<span class="cift-no" data-testid="cift-no-' + day.id + "-" + place.id + '">' + ciftNumber + ".</span>" : "") +
+      "</td>"
+    );
+  }
+
+  function renderSheetTable(table, places, map, header) {
+    table.querySelector("thead").innerHTML = header;
+    table.querySelector("tbody").innerHTML = places
+      .map((place) => {
+        const cells = Model.WEEKDAYS.map((day) => cellHtml(day, place, map)).join("");
+        return (
+          '<tr><th class="place-cell tone-' +
+          (place.tone || "yellow") +
+          '" data-place-name="' +
+          escapeHtml(place.name) +
+          '">' +
+          escapeHtml(place.name) +
+          "</th>" +
+          cells +
+          "</tr>"
+        );
+      })
+      .join("");
+  }
+
+  function renderSchedule() {
+    $("weekLabel").textContent = Model.weekLabel(state.currentWeekStart);
+    const week = currentWeek();
+    const map = Scheduler.assignmentMap(week);
+    const mainPlaces = Model.placesBySection(state, "main");
+    const cikisPlaces = Model.placesBySection(state, "cikis");
+
+    renderSheetTable($("scheduleTable"), mainPlaces, map, sheetHeaderHtml());
+    renderSheetTable(
+      $("cikisTable"),
+      cikisPlaces,
+      map,
+      '<tr><th class="cikis-band" colspan="6" data-testid="cikis-band">ÇIKIŞ</th></tr>'
+    );
+
+    $("instructionList").innerHTML = (state.instructions || Model.DEFAULT_INSTRUCTIONS)
+      .map((line, index) => {
+        return "<li" + (index === 3 ? ' class="instruction-note"' : "") + ">" + escapeHtml(line) + "</li>";
+      })
+      .join("");
+
+    if (document.activeElement !== $("principalName")) {
+      $("principalName").value = state.principalName || "Oktay ŞİRİN";
+    }
+    if (document.activeElement !== $("principalTitle")) {
+      $("principalTitle").value = state.principalTitle || "Okul Müdürü";
+    }
+
+    const warnings = []
+      .concat(week.warnings || [])
+      .concat(Scheduler.pinViolations(state, state.currentWeekStart));
+    const box = $("scheduleWarnings");
+    if (warnings.length) {
+      box.classList.remove("hidden");
+      box.innerHTML = warnings.map((w) => "<div>" + escapeHtml(w) + "</div>").join("");
+    } else {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+    }
+
+    $("placeList").innerHTML = state.places
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .map((place) => {
+        const tag = place.section === "cikis" ? "ÇIKIŞ · " : "";
+        return (
+          '<li class="chip" data-place-id="' +
+          place.id +
+          '"><span>' +
+          tag +
+          escapeHtml(place.name) +
+          '</span><button type="button" class="btn ghost small" data-rename-place="' +
+          place.id +
+          '">Ad</button><button type="button" class="btn ghost small" data-delete-place="' +
+          place.id +
+          '">Sil</button></li>'
+        );
+      })
+      .join("");
+  }
+
+  function renderTeachers() {
+    const q = ($("teacherSearch").value || "").toLocaleLowerCase("tr");
+    const rows = state.teachers
+      .filter((t) => !q || (t.name + " " + t.branch).toLocaleLowerCase("tr").includes(q))
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name, "tr"));
+    const tbody = $("teacherTable").querySelector("tbody");
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty">Henüz öğretmen yok.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows
+      .map((t) => {
+        const status = t.excluded ? "Hariç" : t.active ? "Aktif" : "Pasif";
+        return (
+          "<tr data-teacher-id=\"" +
+          t.id +
+          "\"><td>" +
+          escapeHtml(t.name) +
+          "</td><td>" +
+          escapeHtml(t.branch || "—") +
+          "</td><td>" +
+          groupLabel(t.group) +
+          "</td><td>" +
+          status +
+          '</td><td><button type="button" class="btn ghost small" data-edit-teacher="' +
+          t.id +
+          '">Düzenle</button> <button type="button" class="btn danger small" data-delete-teacher="' +
+          t.id +
+          '">Sil</button></td></tr>'
+        );
+      })
+      .join("");
+  }
+
+  function renderPins() {
+    const teachers = state.teachers.slice().sort((a, b) => a.name.localeCompare(b.name, "tr"));
+    const placeBody = $("placePinTable").querySelector("tbody");
+    const dayBody = $("dayPinTable").querySelector("tbody");
+    if (!teachers.length) {
+      placeBody.innerHTML = '<tr><td colspan="3" class="empty">Önce öğretmen ekleyin.</td></tr>';
+      dayBody.innerHTML = '<tr><td colspan="3" class="empty">Önce öğretmen ekleyin.</td></tr>';
+      return;
+    }
+    const places = state.places.slice().sort((a, b) => a.order - b.order);
+    placeBody.innerHTML = teachers
+      .map((t) => {
+        const selected = state.placePins[t.id] || "";
+        const options =
+          '<option value="">Sabit değil</option>' +
+          places
+            .map((p) => {
+              const label = (p.section === "cikis" ? "ÇIKIŞ · " : "") + p.name;
+              return (
+                '<option value="' +
+                p.id +
+                '"' +
+                (p.id === selected ? " selected" : "") +
+                ">" +
+                escapeHtml(label) +
+                "</option>"
+              );
+            })
+            .join("");
+        return (
+          "<tr><td>" +
+          escapeHtml(t.name) +
+          "</td><td>" +
+          escapeHtml(t.branch || "—") +
+          '</td><td><select data-testid="place-pin-' +
+          t.id +
+          '" data-place-pin="' +
+          t.id +
+          '">' +
+          options +
+          "</select></td></tr>"
+        );
+      })
+      .join("");
+
+    dayBody.innerHTML = teachers
+      .map((t) => {
+        const selected = String(state.dayPins[t.id] || "");
+        const options =
+          '<option value="">Sabit değil</option>' +
+          Model.WEEKDAYS.map(
+            (d) =>
+              '<option value="' +
+              d.id +
+              '"' +
+              (String(d.id) === selected ? " selected" : "") +
+              ">" +
+              d.name +
+              "</option>"
+          ).join("");
+        return (
+          "<tr><td>" +
+          escapeHtml(t.name) +
+          "</td><td>" +
+          escapeHtml(t.branch || "—") +
+          '</td><td><select data-testid="day-pin-' +
+          t.id +
+          '" data-day-pin="' +
+          t.id +
+          '">' +
+          options +
+          "</select></td></tr>"
+        );
+      })
+      .join("");
+  }
+
+  function renderDouble() {
+    const report = Scheduler.doubleDutyReport(state, state.currentWeekStart);
+    const box = $("doubleCurrent");
+    $("ciftRoundLabel").textContent = report.round + ". tur";
+    if (!report.visible.length) {
+      box.innerHTML = '<p class="empty" data-testid="double-empty">Bu turda bekleyen öğretmen yok.</p>';
+    } else {
+      box.innerHTML = report.visible
+        .map((row) => {
+          const countLabel = report.round > 1 ? " · " + row.count : "";
+          return (
+            '<div class="double-item" data-testid="double-row"><strong>' +
+            escapeHtml(row.teacher.name) +
+            countLabel +
+            "</strong><span>" +
+            (row.count ? row.count + ". çift nöbet tamamlandı" : "Henüz çift nöbet tutmadı") +
+            "</span></div>"
+          );
+        })
+        .join("");
+    }
+
+    const tbody = $("doubleHistory").querySelector("tbody");
+    if (!report.records.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty">Henüz kayıtlı çift nöbet yok.</td></tr>';
+    } else {
+      tbody.innerHTML = report.records
+        .map((row) => {
+          const teacher = Model.teacherById(state, row.teacherId);
+          return (
+            "<tr data-testid=\"cift-record\"><td>" +
+            escapeHtml(Model.formatTrDate(row.date)) +
+            "</td><td>" +
+            escapeHtml(row.weekdayName) +
+            "</td><td>" +
+            escapeHtml(row.placeName) +
+            "</td><td>" +
+            escapeHtml(teacher ? teacher.name : "—") +
+            "</td><td>" +
+            row.number +
+            ".</td></tr>"
+          );
+        })
+        .join("");
+    }
+  }
+
+  function render() {
+    renderHeader();
+    renderSchedule();
+    renderTeachers();
+    renderPins();
+    renderDouble();
+  }
+
+  function resetTeacherForm() {
+    $("teacherFormTitle").textContent = "Öğretmen ekle";
+    $("teacherId").value = "";
+    $("teacherName").value = "";
+    $("teacherBranch").value = "";
+    $("teacherGroup").value = "ogretmen";
+    $("teacherActive").checked = true;
+    $("teacherExcluded").checked = false;
+  }
+
+  function fillSettings() {
+    $("schoolNameInput").value = state.schoolName || "";
+    $("workerUrl").value = config.workerUrl || "";
+    $("syncKey").value = config.syncKey || "";
+    $("syncToken").value = config.syncToken || "";
+    $("syncStatusText").textContent = config.lastSyncStatus || "Senkron kapalı. Uygulama çevrimdışı çalışır.";
+  }
+
+  function loadSample() {
+    const sample = Model.sampleState();
+    state = Model.normalizeState(sample);
+    persist();
+    toast("Örnek çizelge yüklendi.");
+  }
+
+  async function generate() {
+    if (!Model.poolTeachers(state).length) {
+      toast("Önce havuza öğretmen ekleyin.");
+      setTab("ogretmenler");
+      return;
+    }
+    const result = Scheduler.generateWeek(state, state.currentWeekStart);
+    const week = currentWeek();
+    const keptCift = week.ciftPlaces || {};
+    week.assignments = result.assignments;
+    week.warnings = result.warnings;
+    week.ciftPlaces = keptCift;
+    week.generatedAt = new Date().toISOString();
+    persist();
+    toast("Çizelge oluşturuldu.");
+  }
+
+  async function pullRemote(force) {
+    const res = await Storage.syncPull(config);
+    if (res.error) {
+      config.lastSyncStatus = res.error;
+      await Storage.saveConfig(config);
+      renderHeader();
+      toast(res.error);
+      return;
+    }
+    if (res.status === 401) {
+      toast("Jeton geçersiz.");
+      return;
+    }
+    if (res.status !== 200) {
+      toast((res.body && res.body.error) || "Buluttan alma başarısız.");
+      return;
+    }
+    if (res.body.empty || !res.body.data) {
+      toast("Bulutta henüz kayıt yok.");
+      return;
+    }
+    if (!force && state.revision > (config.lastRemoteRevision || 0) && config.lastSyncedAt) {
+      const ok = window.confirm("Yerel kayıt da değişmiş olabilir. Buluttaki çizelge yüklensin mi?");
+      if (!ok) return;
+    }
+    state = Model.normalizeState(res.body.data);
+    config.lastRemoteRevision = res.body.revision || 0;
+    config.lastSyncedAt = new Date().toISOString();
+    config.lastSyncStatus = "Buluttan alındı · " + new Date().toLocaleString("tr-TR");
+    await Storage.saveState(state);
+    await Storage.saveConfig(config);
+    render();
+    toast("Buluttaki çizelge yüklendi.");
+  }
+
+  async function pushRemote(force) {
+    await persistNow();
+    const payload = {
+      revision: config.lastRemoteRevision || 0,
+      updatedAt: state.updatedAt,
+      data: Model.publicSyncPayload(state),
+      force: Boolean(force),
+    };
+    const res = await Storage.syncPush(config, payload);
+    if (res.error) {
+      toast(res.error);
+      return;
+    }
+    if (res.status === 409) {
+      const overwrite = window.confirm(
+        "Bulutta daha yeni bir kayıt var. Yine de bu bilgisayardaki çizelgeyle üzerine yazılsın mı?"
+      );
+      if (overwrite) return pushRemote(true);
+      const download = window.confirm("Buluttaki kayıt indirilsin mi?");
+      if (download) return pullRemote(true);
+      return;
+    }
+    if (res.status !== 200) {
+      toast((res.body && res.body.error) || "Buluta gönderme başarısız.");
+      return;
+    }
+    config.lastRemoteRevision = res.body.revision || 0;
+    config.lastSyncedAt = new Date().toISOString();
+    config.lastSyncStatus = "Buluta gönderildi · " + new Date().toLocaleString("tr-TR");
+    await Storage.saveConfig(config);
+    renderHeader();
+    toast("Çizelge buluta gönderildi.");
+  }
+
+  function bindSheetEvents(table) {
+    table.addEventListener("change", (event) => {
+      const select = event.target.closest("select[data-weekday]");
+      if (!select) return;
+      const week = currentWeek();
+      Scheduler.setAssignment(week, Number(select.dataset.weekday), select.dataset.place, select.value);
+      week.warnings = Scheduler.pinViolations(state, state.currentWeekStart);
+      persist();
+    });
+    table.addEventListener("contextmenu", (event) => {
+      const cell = event.target.closest("td.name-cell[data-place]");
+      if (!cell) return;
+      event.preventDefault();
+      const week = currentWeek();
+      const on = Scheduler.toggleCiftCell(week, Number(cell.dataset.weekday), cell.dataset.place);
+      persist();
+      toast(on ? "Hücre çift nöbet yeri oldu." : "Çift nöbet yeri kaldırıldı.");
+    });
+  }
+
+  function bind() {
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => setTab(btn.dataset.tab));
+    });
+    document.querySelectorAll(".subtab").forEach((btn) => {
+      btn.addEventListener("click", () => setSubtab(btn.dataset.subtab));
+    });
+
+    $("btnPrevWeek").addEventListener("click", () => {
+      state.currentWeekStart = Model.isoDate(Model.addDays(Model.mondayOf(state.currentWeekStart), -7));
+      persist();
+    });
+    $("btnNextWeek").addEventListener("click", () => {
+      state.currentWeekStart = Model.isoDate(Model.addDays(Model.mondayOf(state.currentWeekStart), 7));
+      persist();
+    });
+    $("btnThisWeek").addEventListener("click", () => {
+      state.currentWeekStart = Model.isoDate(Model.mondayOf(new Date()));
+      persist();
+    });
+    $("btnSampleWeek").addEventListener("click", () => {
+      if (!window.confirm("Örnek 21-25 Aralık 2026 çizelgesi yüklensin mi?")) return;
+      loadSample();
+    });
+    $("btnGenerate").addEventListener("click", generate);
+    $("btnPrint").addEventListener("click", () => window.print());
+
+    bindSheetEvents($("scheduleTable"));
+    bindSheetEvents($("cikisTable"));
+
+    $("principalName").addEventListener("change", () => {
+      state.principalName = $("principalName").value.trim() || "Oktay ŞİRİN";
+      persist();
+    });
+    $("principalTitle").addEventListener("change", () => {
+      state.principalTitle = $("principalTitle").value.trim() || "Okul Müdürü";
+      persist();
+    });
+
+    $("placeForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = $("placeName").value.trim().toLocaleUpperCase("tr");
+      if (!name) return;
+      const mainCount = Model.placesBySection(state, "main").length;
+      state.places.push({
+        id: Model.uid("yer"),
+        name: name,
+        order: mainCount,
+        section: "main",
+        tone: mainCount < 3 ? "gray" : "yellow",
+        role: "ogretmen",
+      });
+      Model.placesBySection(state, "cikis").forEach((p, index) => {
+        p.order = mainCount + 1 + index;
+      });
+      $("placeName").value = "";
+      persist();
+      toast("Yer eklendi.");
+    });
+
+    $("placeList").addEventListener("click", (event) => {
+      const renameId = event.target.getAttribute("data-rename-place");
+      const deleteId = event.target.getAttribute("data-delete-place");
+      if (renameId) {
+        const place = Model.placeById(state, renameId);
+        const next = window.prompt("Yeni yer adı", place ? place.name : "");
+        if (next && next.trim() && place) {
+          place.name = next.trim().toLocaleUpperCase("tr");
+          persist();
+        }
+      }
+      if (deleteId) {
+        if (state.places.length <= 1) {
+          toast("En az bir nöbet yeri kalmalı.");
+          return;
+        }
+        if (!window.confirm("Bu yer silinsin mi? Sabitlemeler ve çizelge hücreleri temizlenir.")) return;
+        state.places = state.places.filter((p) => p.id !== deleteId);
+        Object.keys(state.placePins).forEach((tid) => {
+          if (state.placePins[tid] === deleteId) delete state.placePins[tid];
+        });
+        Object.keys(state.weeks).forEach((ws) => {
+          state.weeks[ws].assignments = (state.weeks[ws].assignments || []).filter((a) => a.placeId !== deleteId);
+        });
+        persist();
+      }
+    });
+
+    $("teacherForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = $("teacherName").value.trim();
+      if (!name) return;
+      const id = $("teacherId").value;
+      if (id) {
+        const teacher = Model.teacherById(state, id);
+        if (teacher) {
+          teacher.name = name;
+          teacher.branch = $("teacherBranch").value.trim();
+          teacher.group = $("teacherGroup").value;
+          teacher.active = $("teacherActive").checked;
+          teacher.excluded = $("teacherExcluded").checked;
+        }
+        toast("Öğretmen güncellendi.");
+      } else {
+        state.teachers.push({
+          id: Model.uid("ogr"),
+          name: name,
+          branch: $("teacherBranch").value.trim(),
+          group: $("teacherGroup").value,
+          active: $("teacherActive").checked,
+          excluded: $("teacherExcluded").checked,
+        });
+        toast("Öğretmen eklendi.");
+      }
+      resetTeacherForm();
+      persist();
+    });
+
+    $("btnTeacherReset").addEventListener("click", resetTeacherForm);
+    $("teacherSearch").addEventListener("input", renderTeachers);
+    $("btnSample").addEventListener("click", () => {
+      if (state.teachers.length && !window.confirm("Mevcut kayıt örnek çizelgeyle değiştirilsin mi?")) return;
+      loadSample();
+    });
+
+    $("teacherTable").addEventListener("click", (event) => {
+      const editId = event.target.getAttribute("data-edit-teacher");
+      const deleteId = event.target.getAttribute("data-delete-teacher");
+      if (editId) {
+        const teacher = Model.teacherById(state, editId);
+        if (!teacher) return;
+        $("teacherFormTitle").textContent = "Öğretmeni düzenle";
+        $("teacherId").value = teacher.id;
+        $("teacherName").value = teacher.name;
+        $("teacherBranch").value = teacher.branch;
+        $("teacherGroup").value = teacher.group || "ogretmen";
+        $("teacherActive").checked = teacher.active;
+        $("teacherExcluded").checked = Boolean(teacher.excluded);
+      }
+      if (deleteId) {
+        if (!window.confirm("Öğretmen silinsin mi?")) return;
+        state.teachers = state.teachers.filter((t) => t.id !== deleteId);
+        delete state.placePins[deleteId];
+        delete state.dayPins[deleteId];
+        Object.keys(state.weeks).forEach((ws) => {
+          state.weeks[ws].assignments = (state.weeks[ws].assignments || []).filter((a) => a.teacherId !== deleteId);
+        });
+        persist();
+        toast("Öğretmen silindi.");
+      }
+    });
+
+    $("placePinTable").addEventListener("change", (event) => {
+      const select = event.target.closest("select[data-place-pin]");
+      if (!select) return;
+      const teacherId = select.dataset.placePin;
+      if (select.value) state.placePins[teacherId] = select.value;
+      else delete state.placePins[teacherId];
+      persist();
+    });
+
+    $("dayPinTable").addEventListener("change", (event) => {
+      const select = event.target.closest("select[data-day-pin]");
+      if (!select) return;
+      const teacherId = select.dataset.dayPin;
+      if (select.value) state.dayPins[teacherId] = Number(select.value);
+      else delete state.dayPins[teacherId];
+      persist();
+    });
+
+    $("btnSettings").addEventListener("click", () => {
+      fillSettings();
+      $("settingsModal").classList.remove("hidden");
+    });
+    $("btnCloseSettings").addEventListener("click", () => $("settingsModal").classList.add("hidden"));
+    $("settingsModal").addEventListener("click", (event) => {
+      if (event.target.id === "settingsModal") $("settingsModal").classList.add("hidden");
+    });
+
+    $("btnSaveSettings").addEventListener("click", async () => {
+      state.schoolName = $("schoolNameInput").value.trim() || "Okul Nöbet Çizelgesi";
+      config.workerUrl = $("workerUrl").value.trim();
+      config.syncKey = $("syncKey").value.trim();
+      config.syncToken = $("syncToken").value.trim();
+      config.lastSyncStatus = config.workerUrl
+        ? "Ayarlar kaydedildi. Senkron isteğe bağlıdır."
+        : "Senkron kapalı. Uygulama çevrimdışı çalışır.";
+      await persistNow();
+      await Storage.saveConfig(config);
+      render();
+      toast("Ayarlar kaydedildi.");
+    });
+
+    $("btnHealth").addEventListener("click", async () => {
+      config.workerUrl = $("workerUrl").value.trim();
+      const res = await Storage.syncHealth(config);
+      if (res.error) toast(res.error);
+      else if (res.status === 200) toast("Worker yanıt verdi.");
+      else toast("Worker yanıtı: " + res.status);
+    });
+
+    $("btnPull").addEventListener("click", () => pullRemote(false));
+    $("btnPush").addEventListener("click", () => pushRemote(false));
+    $("btnExport").addEventListener("click", async () => {
+      await persistNow();
+      const res = await Storage.exportState(state);
+      if (res && res.ok) toast("Yedek dosyası hazırlandı.");
+    });
+    $("btnImport").addEventListener("click", async () => {
+      const res = await Storage.importState();
+      if (!res || res.canceled) return;
+      if (res.error) {
+        toast(res.error);
+        return;
+      }
+      state = Model.normalizeState(res.data);
+      await Storage.saveState(state);
+      render();
+      toast("Yedek yüklendi.");
+    });
+  }
+
+  async function boot() {
+    const saved = await Storage.loadState();
+    const savedConfig = await Storage.loadConfig();
+    state = saved ? Model.normalizeState(saved) : Model.sampleState();
+    config = Object.assign(Model.emptyConfig(), savedConfig || {});
+    bind();
+    render();
+    await Storage.saveState(state);
+  }
+
+  boot();
+})();

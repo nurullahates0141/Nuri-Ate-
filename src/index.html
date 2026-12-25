@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nöbet Çizelgesi</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="mark" aria-hidden="true">N</div>
+          <div>
+            <p class="eyebrow">Okul yönetimi</p>
+            <h1 id="schoolTitle">Nöbet Çizelgesi</h1>
+          </div>
+        </div>
+        <div class="top-actions">
+          <span id="syncBadge" class="badge" data-testid="sync-badge">Yerel kayıt</span>
+          <button type="button" class="btn ghost" id="btnSettings" data-testid="btn-settings">Senkron ve yedek</button>
+        </div>
+      </header>
+
+      <nav class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="cizelge" data-testid="tab-cizelge">Nöbet çizelgesi</button>
+        <button type="button" class="tab" data-tab="ogretmenler" data-testid="tab-ogretmenler">Öğretmenler</button>
+        <button type="button" class="tab" data-tab="sabitleme" data-testid="tab-sabitleme">Sabitleme</button>
+        <button type="button" class="tab" data-tab="cift" data-testid="tab-cift">Çift nöbet</button>
+      </nav>
+
+      <main>
+        <section id="panel-cizelge" class="panel active" data-testid="panel-cizelge">
+          <div class="toolbar no-print">
+            <div class="week-nav">
+              <button type="button" class="btn ghost" id="btnPrevWeek" data-testid="btn-prev-week">Önceki hafta</button>
+              <div>
+                <strong id="weekLabel">Hafta</strong>
+                <p class="muted" id="weekHint">Pazartesi–Cuma</p>
+              </div>
+              <button type="button" class="btn ghost" id="btnNextWeek" data-testid="btn-next-week">Sonraki hafta</button>
+              <button type="button" class="btn ghost" id="btnThisWeek">Bu hafta</button>
+              <button type="button" class="btn ghost" id="btnSampleWeek" data-testid="btn-sample-week">Örnek haftayı yükle</button>
+            </div>
+            <div class="toolbar-right">
+              <button type="button" class="btn" id="btnGenerate" data-testid="btn-generate">Çizelgeyi oluştur</button>
+              <button type="button" class="btn ghost" id="btnPrint">Yazdır</button>
+            </div>
+          </div>
+
+          <div id="scheduleWarnings" class="notice hidden no-print" data-testid="schedule-warnings"></div>
+
+          <article class="sheet" id="rosterSheet" data-testid="roster-sheet">
+            <div class="watermark" aria-hidden="true">Sayfa 1</div>
+            <table class="sheet-table" id="scheduleTable" data-testid="schedule-table">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+            <div class="sheet-gap"></div>
+            <table class="sheet-table cikis-table" id="cikisTable" data-testid="cikis-table">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+            <div class="sheet-gap"></div>
+            <div class="instructions" data-testid="duty-instructions">
+              <h2>Görev talimatnamesi</h2>
+              <ol id="instructionList"></ol>
+            </div>
+            <footer class="sheet-footer">
+              <div></div>
+              <div class="principal">
+                <input id="principalName" data-testid="principal-name" maxlength="60" />
+                <input id="principalTitle" data-testid="principal-title" maxlength="40" />
+              </div>
+            </footer>
+          </article>
+
+          <details class="places-box no-print">
+            <summary>Nöbet yerleri</summary>
+            <p class="muted">Çizelge bu yerlere göre kurulur. Yeni yer eklemek ana tabloya satır ekler. ÇIKIŞ satırları okul örneğindeki gibi BAHÇE KAPI ve KAT 2 olarak kalır.</p>
+            <form id="placeForm" class="inline-form">
+              <input id="placeName" data-testid="place-name" type="text" maxlength="40" placeholder="Yeni yer adı" required />
+              <button type="submit" class="btn" data-testid="btn-add-place">Yer ekle</button>
+            </form>
+            <ul id="placeList" class="chip-list" data-testid="place-list"></ul>
+          </details>
+        </section>
+
+        <section id="panel-ogretmenler" class="panel" data-testid="panel-ogretmenler">
+          <div class="split">
+            <form id="teacherForm" class="card form-card">
+              <h2 id="teacherFormTitle">Öğretmen ekle</h2>
+              <input type="hidden" id="teacherId" />
+              <label>Ad soyad
+                <input id="teacherName" data-testid="teacher-name" type="text" maxlength="60" required />
+              </label>
+              <label>Branş
+                <input id="teacherBranch" data-testid="teacher-branch" type="text" maxlength="40" placeholder="Örn. Matematik" />
+              </label>
+              <label>Görev grubu
+                <select id="teacherGroup" data-testid="teacher-group">
+                  <option value="ogretmen">Öğretmen</option>
+                  <option value="idareci">İdareci</option>
+                  <option value="anasinifi">Anasınıfı</option>
+                </select>
+              </label>
+              <label class="check">
+                <input id="teacherActive" type="checkbox" checked />
+                Aktif (çizelgeye dahil)
+              </label>
+              <label class="check">
+                <input id="teacherExcluded" data-testid="teacher-excluded" type="checkbox" />
+                Hariç (havuzda görünmez)
+              </label>
+              <div class="form-actions">
+                <button type="submit" class="btn" data-testid="btn-save-teacher">Kaydet</button>
+                <button type="button" class="btn ghost" id="btnTeacherReset">Temizle</button>
+                <button type="button" class="btn ghost" id="btnSample" data-testid="btn-sample">Örnek çizelgeyi yükle</button>
+              </div>
+            </form>
+            <div class="card grow">
+              <div class="card-head">
+                <h2>Öğretmen listesi</h2>
+                <input id="teacherSearch" data-testid="teacher-search" type="search" placeholder="Ara..." />
+              </div>
+              <div class="table-wrap">
+                <table id="teacherTable" data-testid="teacher-table">
+                  <thead>
+                    <tr>
+                      <th>Ad soyad</th>
+                      <th>Branş</th>
+                      <th>Grup</th>
+                      <th>Durum</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="panel-sabitleme" class="panel" data-testid="panel-sabitleme">
+          <p class="lead">Bir öğretmeni bir nöbet yerine ve/veya bir hafta gününe sabitleyin. Çizelge oluşturulurken bu kurallar uygulanır.</p>
+          <div class="subtabs" role="tablist">
+            <button type="button" class="subtab active" data-subtab="yer" data-testid="subtab-yer">Yer</button>
+            <button type="button" class="subtab" data-subtab="gun" data-testid="subtab-gun">Gün</button>
+          </div>
+
+          <div id="sub-yer" class="subpanel active" data-testid="sub-yer">
+            <div class="table-wrap">
+              <table id="placePinTable" data-testid="place-pin-table">
+                <thead>
+                  <tr>
+                    <th>Öğretmen</th>
+                    <th>Branş</th>
+                    <th>Sabit yer</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="sub-gun" class="subpanel" data-testid="sub-gun">
+            <div class="table-wrap">
+              <table id="dayPinTable" data-testid="day-pin-table">
+                <thead>
+                  <tr>
+                    <th>Öğretmen</th>
+                    <th>Branş</th>
+                    <th>Sabit gün</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="panel-cift" class="panel" data-testid="panel-cift">
+          <p class="lead">Çizelgede bir hücreye sağ tıklayınca o hücre çift nöbet yeri olur ve yeşil dolar. Bu sekme tarihi ve yeri kendiliğinden kaydeder. Bir tur bitmeden, o turu tamamlayan öğretmenler listede görünmez.</p>
+          <div class="card">
+            <h2>Sıradaki tur: <span id="ciftRoundLabel" data-testid="cift-round">1. tur</span></h2>
+            <div id="doubleCurrent" data-testid="double-current"></div>
+          </div>
+          <div class="card">
+            <h2>Kayıtlı çift nöbetler</h2>
+            <div class="table-wrap">
+              <table id="doubleHistory" data-testid="double-history">
+                <thead>
+                  <tr>
+                    <th>Tarih</th>
+                    <th>Gün</th>
+                    <th>Yer</th>
+                    <th>Öğretmen</th>
+                    <th>Sıra</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="settingsModal" class="modal hidden" data-testid="settings-modal">
+      <div class="modal-card">
+        <div class="card-head">
+          <h2>Senkron ve yedek</h2>
+          <button type="button" class="btn ghost" id="btnCloseSettings">Kapat</button>
+        </div>
+        <p class="muted">Uygulama önce bu bilgisayara kaydeder. Cloudflare bilgisi yoksa tam çevrimdışı çalışır. Jeton yalnızca bu cihazda tutulur, çizelgeyle birlikte buluta yazılmaz.</p>
+        <label>Okul adı
+          <input id="schoolNameInput" data-testid="school-name" type="text" maxlength="80" />
+        </label>
+        <label>Cloudflare Worker adresi
+          <input id="workerUrl" data-testid="worker-url" type="url" placeholder="https://nobet-cizelgesi.ornek.workers.dev" />
+        </label>
+        <label>Okul kodu (senkron anahtarı)
+          <input id="syncKey" data-testid="sync-key" type="text" maxlength="80" placeholder="ornek-ortaokulu" />
+        </label>
+        <label>Senkron jetonu
+          <input id="syncToken" data-testid="sync-token" type="password" placeholder="Worker SYNC_TOKEN değeri" />
+        </label>
+        <p id="syncStatusText" class="muted" data-testid="sync-status"></p>
+        <div class="form-actions wrap">
+          <button type="button" class="btn" id="btnSaveSettings" data-testid="btn-save-settings">Ayarları kaydet</button>
+          <button type="button" class="btn ghost" id="btnHealth">Bağlantıyı dene</button>
+          <button type="button" class="btn ghost" id="btnPull" data-testid="btn-pull">Buluttan al</button>
+          <button type="button" class="btn ghost" id="btnPush" data-testid="btn-push">Buluta gönder</button>
+          <button type="button" class="btn ghost" id="btnExport">JSON dışa aktar</button>
+          <button type="button" class="btn ghost" id="btnImport">JSON içe aktar</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <script src="model.js"></script>
+    <script src="scheduler.js"></script>
+    <script src="storage.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

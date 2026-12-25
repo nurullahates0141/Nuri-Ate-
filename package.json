@@ -1,0 +1,63 @@
+{
+  "name": "nobet-cizelgesi",
+  "version": "1.0.0",
+  "description": "Okul nöbet çizelgesi masaüstü uygulaması",
+  "author": "Nurullah Ateş",
+  "main": "electron/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/scheduler.test.js",
+    "preview": "node scripts/preview-server.js",
+    "dist:win": "electron-builder --win --x64",
+    "dist:win:portable": "electron-builder --win portable --x64",
+    "dist:win:dir": "electron-builder --win --x64 --dir",
+    "pack:win": "node scripts/pack-win.js"
+  },
+  "build": {
+    "appId": "com.nurullahates.nobetcizelgesi",
+    "productName": "Nöbet Çizelgesi",
+    "copyright": "Nurullah Ateş",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "NobetCizelgesi-${version}-${os}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Nöbet Çizelgesi",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "installerLanguages": ["tr_TR", "en_US"],
+      "language": "1055"
+    },
+    "portable": {
+      "artifactName": "NobetCizelgesi-${version}-portable.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  }
+}
