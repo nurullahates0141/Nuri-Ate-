@@ -89,6 +89,10 @@
     if (!Scheduler.isCiftTrackedCell(week, weekday, placeId, state)) return "";
     const assigned = Scheduler.ciftNumberAt(state, state.currentWeekStart, weekday, placeId, teacher.id);
     if (assigned) return " " + assigned + ".";
+    const weekRecord = Scheduler.ciftEvents(state).find(function (event) {
+      return event.weekStart === state.currentWeekStart && event.teacherId === teacher.id;
+    });
+    if (weekRecord) return " " + weekRecord.number + ".";
     return " " + (Scheduler.ciftCount(state, teacher.id) + 1) + ".";
   }
 

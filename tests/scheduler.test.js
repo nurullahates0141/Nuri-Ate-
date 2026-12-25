@@ -212,7 +212,7 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(records.includes("NÖBETÇİ İDARECİ"), false);
     assert.equal(records.includes("ANASINIFI SABAH"), false);
     assert.equal(records.includes("ANASINIFI ÖĞLEN"), false);
-    assert.ok(records.includes("BAHÇE KAPI"));
+    assert.ok(records.some((name) => name.indexOf("BAHÇE KAPI") >= 0));
     assert.equal(Scheduler.isCiftCell(saved, 5, "yer_bahce_kapi", normalized), true);
   });
 
@@ -334,6 +334,9 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(report.records[0].date, "2026-12-21");
 
     Scheduler.toggleCiftCell(state.weeks[weekStart], 2, "yer_kat_1");
+    assert.equal(Scheduler.ciftCount(state, "t0"), 1);
+    assert.equal(Scheduler.doubleDutyReport(state, weekStart).records.length, 1);
+    assert.equal(Scheduler.ciftNumberAt(state, weekStart, 2, "yer_kat_1", "t0"), 1);
     state.weeks[weekStart].assignments.push({ weekday: 3, placeId: "yer_kat_2", teacherId: "t1" });
     Scheduler.toggleCiftCell(state.weeks[weekStart], 3, "yer_kat_2");
     state.weeks[weekStart].assignments.push({ weekday: 4, placeId: "yer_bahce_ust", teacherId: "t2" });
@@ -341,9 +344,10 @@ describe("nöbet çizelgesi üretici", () => {
 
     report = Scheduler.doubleDutyReport(state, weekStart);
     assert.equal(report.round, 2);
-    assert.deepEqual(report.visible.map((row) => row.teacher.id).sort(), ["t1", "t2"]);
-    assert.equal(report.visible.find((row) => row.teacher.id === "t1").count, 1);
-    assert.equal(Scheduler.ciftNumberAt(state, weekStart, 2, "yer_kat_1", "t0"), 2);
+    assert.deepEqual(report.visible.map((row) => row.teacher.id).sort(), ["t0", "t1", "t2"]);
+    assert.equal(report.visible.find((row) => row.teacher.id === "t0").count, 1);
+    assert.equal(Scheduler.ciftCount(state, "t0"), 1);
+    assert.equal(report.records.length, 3);
   });
 
   it("çift nöbet yalnızca işaretlenen hücreye yazılan öğretmeni sayar", () => {
@@ -352,13 +356,18 @@ describe("nöbet çizelgesi üretici", () => {
     const tugba = state.teachers.find((teacher) => teacher.name === "TUĞBA SAY");
     const semih = state.teachers.find((teacher) => teacher.name === "SEMİH TEMEL");
     const fatma = state.teachers.find((teacher) => teacher.name === "FATMA KOÇ");
-    assert.equal(Scheduler.ciftCount(state, tarik.id), 2);
-    assert.equal(Scheduler.ciftCount(state, tugba.id), 2);
+    const habibe = state.teachers.find((teacher) => teacher.name === "HABİBE BAKAN");
+    assert.equal(Scheduler.ciftCount(state, tarik.id), 1);
+    assert.equal(Scheduler.ciftCount(state, tugba.id), 1);
+    assert.equal(Scheduler.ciftCount(state, habibe.id), 1);
     assert.equal(Scheduler.ciftCount(state, semih.id), 0);
     assert.equal(Scheduler.ciftCount(state, fatma.id), 0);
     const report = Scheduler.doubleDutyReport(state, "2026-12-21");
-    assert.equal(report.records.length, 6);
-    assert.equal(report.records.some((record) => record.placeName === "ÇIKIŞ · BAHÇE KAPI"), true);
+    assert.equal(report.records.length, 3);
+    assert.equal(report.records.filter((record) => record.teacherId === habibe.id).length, 1);
+    assert.equal(report.records.find((record) => record.teacherId === habibe.id).placeName, "BAHÇE ÜST / ÇIKIŞ · BAHÇE KAPI");
+    assert.equal(report.records.find((record) => record.teacherId === habibe.id).number, 1);
+    assert.equal(Scheduler.ciftNumberAt(state, "2026-12-21", 2, "yer_cikis_bahce_kapi", habibe.id), 1);
     assert.equal(report.visible.some((row) => row.teacher.name === "FATMA KOÇ"), false);
     assert.equal(report.visible.some((row) => row.teacher.name === "ESMANUR ÇALIŞKAN"), false);
   });

@@ -754,7 +754,7 @@
   }
 
   function ciftEvents(state) {
-    const events = [];
+    const cells = [];
     Object.keys(state.weeks || {}).sort().forEach(function (weekStart) {
       const week = state.weeks[weekStart];
       const places = (state.places || []).slice().sort(function (a, b) { return a.order - b.order; });
@@ -765,24 +765,49 @@
             return a.weekday === day.id && a.placeId === place.id;
           });
           if (!assignment || !assignment.teacherId) return;
-          events.push({
+          cells.push({
             weekStart: weekStart,
             weekday: day.id,
             weekdayName: Model.weekdayName(day.id),
             date: Model.dateForWeekday(weekStart, day.id),
             placeId: place.id,
             placeName: Model.placeLabel(place),
-            teacherId: assignment ? assignment.teacherId : "",
+            teacherId: assignment.teacherId,
           });
         });
       });
     });
-    const seen = {};
-    events.forEach(function (event) {
-      if (!event.teacherId) {
-        event.number = 0;
+    const events = [];
+    const groupIndex = {};
+    cells.forEach(function (cell) {
+      const key = cell.weekStart + ":" + cell.teacherId;
+      if (groupIndex[key] == null) {
+        groupIndex[key] = events.length;
+        events.push({
+          weekStart: cell.weekStart,
+          weekday: cell.weekday,
+          weekdayName: cell.weekdayName,
+          date: cell.date,
+          placeId: cell.placeId,
+          placeName: cell.placeName,
+          teacherId: cell.teacherId,
+          cells: [cell],
+        });
         return;
       }
+      const event = events[groupIndex[key]];
+      event.cells.push(cell);
+      const dayNames = [];
+      const placeNames = [];
+      event.cells.forEach(function (item) {
+        if (dayNames.indexOf(item.weekdayName) < 0) dayNames.push(item.weekdayName);
+        if (placeNames.indexOf(item.placeName) < 0) placeNames.push(item.placeName);
+      });
+      event.weekdayName = dayNames.join(" / ");
+      event.placeName = placeNames.join(" / ");
+    });
+    const seen = {};
+    events.forEach(function (event) {
       seen[event.teacherId] = (seen[event.teacherId] || 0) + 1;
       event.number = seen[event.teacherId];
     });
@@ -796,7 +821,10 @@
   function ciftNumberAt(state, weekStart, weekday, placeId, teacherId) {
     if (!teacherId) return 0;
     const found = ciftEvents(state).find(function (event) {
-      return event.weekStart === weekStart && event.weekday === weekday && event.placeId === placeId && event.teacherId === teacherId;
+      if (event.weekStart !== weekStart || event.teacherId !== teacherId) return false;
+      return (event.cells || []).some(function (cell) {
+        return cell.weekday === weekday && cell.placeId === placeId;
+      });
     });
     return found ? found.number : 0;
   }
