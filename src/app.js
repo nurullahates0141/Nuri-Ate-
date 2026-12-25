@@ -702,8 +702,13 @@
       return;
     }
     if (weekStart) setWeekStart(weekStart);
-    const result = Scheduler.generateWeek(state, state.currentWeekStart);
     const week = currentWeek();
+    if (week.keepSampleExits) {
+      persist();
+      toast("Örnek hafta yüklendiği gibi kalır.");
+      return;
+    }
+    const result = Scheduler.generateWeek(state, state.currentWeekStart);
     const keptCift = week.ciftPlaces || {};
     week.assignments = result.assignments;
     week.warnings = result.warnings;

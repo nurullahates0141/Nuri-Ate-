@@ -59,12 +59,18 @@ describe("nöbet çizelgesi üretici", () => {
     const teacher = state.teachers.find((t) => t.id === fridayGate.teacherId);
     assert.equal(teacher.name, "TUĞBA SAY");
     assert.equal(Scheduler.isCiftCell(week, 5, "yer_bahce_kapi"), true);
-    const mondayExit = week.assignments.find((a) => a.placeId === "yer_cikis_kat_2" && a.weekday === 1);
-    assert.equal(state.teachers.find((t) => t.id === mondayExit.teacherId).name, "ELİF HOROZ");
+    function exitName(weekday, placeId) {
+      const assignment = state.weeks["2026-12-21"].assignments.find((a) => a.weekday === weekday && a.placeId === placeId);
+      return state.teachers.find((t) => t.id === assignment.teacherId).name;
+    }
+    assert.equal(exitName(1, "yer_cikis_kat_2"), "ELİF HOROZ");
+    assert.equal(exitName(4, "yer_cikis_bahce_kapi"), "TUĞBA GÜNEŞ");
+    assert.equal(exitName(4, "yer_cikis_kat_2"), "TARIK B. ÇALIKOĞLU");
     assert.equal(state.instructions[0], "Öğretmenler nöbetlerini nöbet yönergesine uygun olarak tutarlar.");
-    Scheduler.refreshCikis(state, "2026-12-21", 1);
-    const keptExit = state.weeks["2026-12-21"].assignments.find((a) => a.placeId === "yer_cikis_kat_2" && a.weekday === 1);
-    assert.equal(state.teachers.find((t) => t.id === keptExit.teacherId).name, "ELİF HOROZ");
+    Scheduler.refreshCikis(state, "2026-12-21");
+    assert.equal(exitName(1, "yer_cikis_kat_2"), "ELİF HOROZ");
+    assert.equal(exitName(4, "yer_cikis_bahce_kapi"), "TUĞBA GÜNEŞ");
+    assert.equal(exitName(4, "yer_cikis_kat_2"), "TARIK B. ÇALIKOĞLU");
   });
 
   it("nöbetçi idareci sırasını haftadan haftaya ters çevirir", () => {
@@ -252,6 +258,23 @@ describe("nöbet çizelgesi üretici", () => {
       });
     });
     assert.equal(state.weeks["2026-12-21"].ciftPlaces["5:yer_bahce_kapi"], true);
+    const sampleAgain = Model.sampleState();
+    const sampleWeek = sampleAgain.weeks["2026-12-21"];
+    function sampleExit(weekday, placeId) {
+      const assignment = sampleWeek.assignments.find((a) => a.weekday === weekday && a.placeId === placeId);
+      return sampleAgain.teachers.find((t) => t.id === assignment.teacherId).name;
+    }
+    assert.equal(sampleExit(1, "yer_cikis_kat_2"), "ELİF HOROZ");
+    assert.equal(sampleExit(4, "yer_cikis_bahce_kapi"), "TUĞBA GÜNEŞ");
+    assert.equal(sampleExit(4, "yer_cikis_kat_2"), "TARIK B. ÇALIKOĞLU");
+    const later = Scheduler.generateWeek(sampleAgain, "2026-12-28");
+    assert.equal(sampleExit(1, "yer_cikis_kat_2"), "ELİF HOROZ");
+    later.assignments
+      .filter((a) => a.placeId === "yer_cikis_bahce_kapi" || a.placeId === "yer_cikis_kat_2")
+      .forEach((a) => {
+        const teacher = sampleAgain.teachers.find((t) => t.id === a.teacherId);
+        assert.equal(Boolean(teacher && teacher.ortaokul), true);
+      });
   });
 
   it("sağ tık hücresini kaydeder ve tur görünürlüğünü uygular", () => {

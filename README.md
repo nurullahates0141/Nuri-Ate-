@@ -62,7 +62,7 @@ NÖBETÇİ İDARECİ satırında Fatma Koç ve Nurullah Ateş gün gün yer değ
 
 ANASINIFI SABAH her hafta örnek çizelgedeki gibi kalır. ANASINIFI ÖĞLEN her hafta bir gün sağa kayar; Cuma öğretmeni sonraki haftanın Pazartesi gününe geçer.
 
-ÇIKIŞ nöbetine yalnızca Öğretmenler sekmesinde Ortaokul işaretli öğretmenler yazılır. Her gün ÇIKIŞ BAHÇE KAPI, o gün ana tabloda BAHÇE KAPI yerine en yakın yerde nöbet tutan ortaokul öğretmenine; ÇIKIŞ KAT 2 ise KAT 2 yerine en yakın yerde nöbet tutan ortaokul öğretmenine verilir. Yakınlık, ana tablodaki yer sırasına göredir.
+Yüklü örnek hafta, örnek ÇIKIŞ adlarıyla olduğu gibi kalır. ÇIKIŞ nöbetine yalnızca Öğretmenler sekmesinde Ortaokul işaretli öğretmenler yazılır. Yakınlık kuralı yalnızca Yeni hafta ile veya kayıtlı örnek olmayan bir haftada Çizelgeyi oluştur ile uygulanır: her gün ÇIKIŞ BAHÇE KAPI, o gün ana tabloda BAHÇE KAPI yerine en yakın yerde nöbet tutan ortaokul öğretmenine; ÇIKIŞ KAT 2 ise KAT 2 yerine en yakın yerde nöbet tutan ortaokul öğretmenine verilir. Yakınlık, ana tablodaki yer sırasına göredir.
 
 Çizelge hücreleri, Hariç olmayan havuz adlarından seçilir. Kapalı hücrede adın yanında çift nöbet numarası görünmez. Hücre listesi açılınca her adın yanında sıra numarası görünür. Bir hücreye sağ tıklayınca hücre çift nöbet yeri olur, yeşil dolar ve o günkü öğretmen adı kırmızı yazılır. Çift nöbet sekmesinden atanan öğretmen kayda geçer ve çizelgede kırmızı dolgu ile görünür. Çift nöbet sekmesi tarihi ve yeri kendiliğinden kaydeder; bir tur bitmeden o turu tamamlayanlar listede yer almaz. Görev notları ve müdür imzası Ayarlar sekmesinde düzenlenir; çizelge kayıtlı metni gösterir. Varsayılan imza Oktay ŞİRİN, Okul Müdürü’dür.
 
