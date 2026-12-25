@@ -75,6 +75,64 @@
     $("sub-gun").classList.toggle("active", name === "gun");
   }
 
+  let openCellMenu = null;
+
+  function closeCellMenu() {
+    if (openCellMenu) {
+      openCellMenu.remove();
+      openCellMenu = null;
+    }
+  }
+
+  function teacherOptionNumber(teacher, weekday, placeId) {
+    const week = currentWeek();
+    if (Scheduler.isCiftCell(week, weekday, placeId)) {
+      const assigned = Scheduler.ciftNumberAt(state, state.currentWeekStart, weekday, placeId, teacher.id);
+      if (assigned) return assigned;
+    }
+    return Scheduler.ciftCount(state, teacher.id) + 1;
+  }
+
+  function openSheetSelect(select) {
+    closeCellMenu();
+    const weekday = Number(select.dataset.weekday);
+    const placeId = select.dataset.place;
+    const menu = document.createElement("div");
+    menu.className = "cell-menu";
+    menu.setAttribute("data-testid", "cell-menu");
+    Array.from(select.options).forEach((opt) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "cell-menu-item" + (opt.value === select.value ? " is-selected" : "");
+      item.setAttribute("data-value", opt.value);
+      if (!opt.value) {
+        item.textContent = "—";
+      } else {
+        const teacher = Model.teacherById(state, opt.value);
+        item.textContent = teacher ? teacher.name + " " + teacherOptionNumber(teacher, weekday, placeId) + "." : opt.textContent;
+      }
+      item.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        select.value = opt.value;
+        closeCellMenu();
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      menu.appendChild(item);
+    });
+    document.body.appendChild(menu);
+    const rect = select.getBoundingClientRect();
+    const menuWidth = Math.max(rect.width, 180);
+    let left = rect.left;
+    let top = rect.bottom + 2;
+    if (left + menuWidth > window.innerWidth - 8) left = window.innerWidth - menuWidth - 8;
+    if (top + menu.offsetHeight > window.innerHeight - 8) top = Math.max(8, rect.top - menu.offsetHeight - 2);
+    menu.style.left = left + "px";
+    menu.style.top = top + "px";
+    menu.style.minWidth = menuWidth + "px";
+    openCellMenu = menu;
+  }
+
   function teacherOptions(selectedId, place) {
     const opts = ['<option value="">—</option>'];
     const pool = Model.poolTeachers(state);
@@ -141,11 +199,12 @@
     const selected = assignment ? assignment.teacherId : "";
     const teacher = Model.teacherById(state, selected);
     const cift = Scheduler.isCiftCell(week, day.id, place.id);
-    const ciftNumber = cift && teacher ? Scheduler.ciftNumberAt(state, state.currentWeekStart, day.id, place.id, teacher.id) : 0;
+    const fromTab = cift && week.ciftPlaces && week.ciftPlaces[day.id + ":" + place.id] === "tab";
     const red = Boolean(cift && teacher);
     return (
       '<td class="name-cell' +
-      (cift ? " is-cift" : "") +
+      (cift && !fromTab ? " is-cift" : "") +
+      (fromTab ? " is-cift-tab" : "") +
       (red ? " is-red" : "") +
       '" data-testid="sheet-cell-' +
       day.id +
@@ -166,7 +225,6 @@
       '">' +
       teacherOptions(selected, place) +
       "</select>" +
-      (cift && teacher ? '<span class="cift-no" data-testid="cift-no-' + day.id + "-" + place.id + '">' + ciftNumber + ".</span>" : "") +
       "</td>"
     );
   }
@@ -226,12 +284,8 @@
       })
       .join("");
 
-    if (document.activeElement !== $("principalName")) {
-      $("principalName").value = state.principalName || "Oktay ŞİRİN";
-    }
-    if (document.activeElement !== $("principalTitle")) {
-      $("principalTitle").value = state.principalTitle || "Okul Müdürü";
-    }
+    $("principalName").textContent = state.principalName || "Oktay ŞİRİN";
+    $("principalTitle").textContent = state.principalTitle || "Okul Müdürü";
 
     const warnings = []
       .concat(week.warnings || [])
@@ -405,6 +459,39 @@
         .join("");
     }
 
+    const teacherSelect = $("ciftTeacher");
+    const daySelect = $("ciftDay");
+    const placeSelect = $("ciftPlace");
+    if (daySelect && !daySelect.options.length) {
+      daySelect.innerHTML = Model.WEEKDAYS.map((d) => '<option value="' + d.id + '">' + d.name + "</option>").join("");
+    }
+    if (placeSelect && document.activeElement !== placeSelect) {
+      const previousPlace = placeSelect.value;
+      placeSelect.innerHTML = state.places
+        .slice()
+        .sort((a, b) => a.order - b.order)
+        .map((p) => '<option value="' + p.id + '">' + escapeHtml(Model.placeLabel(p)) + "</option>")
+        .join("");
+      if (previousPlace && Array.from(placeSelect.options).some((opt) => opt.value === previousPlace)) {
+        placeSelect.value = previousPlace;
+      } else if (Array.from(placeSelect.options).some((opt) => opt.value === "yer_bahce_kapi")) {
+        placeSelect.value = "yer_bahce_kapi";
+      }
+    }
+    if (teacherSelect && document.activeElement !== teacherSelect) {
+      const previousTeacher = teacherSelect.value;
+      const place = Model.placeById(state, placeSelect && placeSelect.value);
+      const pool = Model.poolTeachers(state);
+      const eligible = report.visible.filter((row) => !place || Scheduler.eligibleForPlace(row.teacher, place, pool));
+      teacherSelect.innerHTML = eligible
+        .map((row) => '<option value="' + row.teacher.id + '">' + escapeHtml(row.teacher.name) + "</option>")
+        .join("");
+      if (!eligible.length) teacherSelect.innerHTML = '<option value="">Öğretmen yok</option>';
+      else if (previousTeacher && eligible.some((row) => row.teacher.id === previousTeacher)) {
+        teacherSelect.value = previousTeacher;
+      }
+    }
+
     const tbody = $("doubleHistory").querySelector("tbody");
     if (!report.records.length) {
       tbody.innerHTML = '<tr><td colspan="5" class="empty">Henüz kayıtlı çift nöbet yok.</td></tr>';
@@ -430,12 +517,105 @@
     }
   }
 
+  function instructionValues() {
+    const defaults = Model.DEFAULT_INSTRUCTIONS;
+    const saved = state.instructions || defaults;
+    return [0, 1, 2, 3].map((index) => (saved[index] != null ? saved[index] : defaults[index]));
+  }
+
+  function renderSettings() {
+    if (!$("panel-ayarlar")) return;
+    const active = document.activeElement;
+    if (active !== $("schoolNameInput")) $("schoolNameInput").value = state.schoolName || "Okul Nöbet Çizelgesi";
+    if (active !== $("principalNameInput")) $("principalNameInput").value = state.principalName || "Oktay ŞİRİN";
+    if (active !== $("principalTitleInput")) $("principalTitleInput").value = state.principalTitle || "Okul Müdürü";
+    instructionValues().forEach((line, index) => {
+      const field = $("instruction" + (index + 1));
+      if (active !== field) field.value = line;
+    });
+    if (active !== $("workerUrl")) $("workerUrl").value = config.workerUrl || "";
+    if (active !== $("syncKey")) $("syncKey").value = config.syncKey || "";
+    if (active !== $("syncToken")) $("syncToken").value = config.syncToken || "";
+    $("syncStatusText").textContent = config.lastSyncStatus || "";
+
+    const teachers = state.teachers.slice().sort((a, b) => a.name.localeCompare(b.name, "tr"));
+    $("settingsTeacherTable").querySelector("tbody").innerHTML = teachers
+      .map((t) => {
+        return (
+          "<tr><td>" +
+          escapeHtml(t.name) +
+          '</td><td><select data-settings-group="' +
+          t.id +
+          '">' +
+          ["ogretmen", "idareci", "anasinifi_sabah", "anasinifi_oglen"]
+            .map((group) => '<option value="' + group + '"' + (t.group === group ? " selected" : "") + ">" + groupLabel(group) + "</option>")
+            .join("") +
+          "</select></td>" +
+          '<td><input type="checkbox" data-settings-active="' +
+          t.id +
+          '"' +
+          (t.active ? " checked" : "") +
+          " /></td>" +
+          '<td><input type="checkbox" data-settings-excluded="' +
+          t.id +
+          '"' +
+          (t.excluded ? " checked" : "") +
+          " /></td>" +
+          '<td><input type="checkbox" data-settings-ortaokul="' +
+          t.id +
+          '"' +
+          (t.ortaokul ? " checked" : "") +
+          " /></td></tr>"
+        );
+      })
+      .join("");
+
+    const places = state.places.slice().sort((a, b) => a.order - b.order);
+    $("settingsPinTable").querySelector("tbody").innerHTML = teachers
+      .map((t) => {
+        const placeOptions =
+          '<option value="">Sabit değil</option>' +
+          places
+            .map((p) => '<option value="' + p.id + '"' + (state.placePins[t.id] === p.id ? " selected" : "") + ">" + escapeHtml(Model.placeLabel(p)) + "</option>")
+            .join("");
+        const dayOptions =
+          '<option value="">Sabit değil</option>' +
+          Model.WEEKDAYS.map((d) => '<option value="' + d.id + '"' + (Number(state.dayPins[t.id] || 0) === d.id ? " selected" : "") + ">" + d.name + "</option>").join("");
+        return (
+          "<tr><td>" +
+          escapeHtml(t.name) +
+          '</td><td><select data-settings-place-pin="' +
+          t.id +
+          '">' +
+          placeOptions +
+          '</select></td><td><select data-settings-day-pin="' +
+          t.id +
+          '">' +
+          dayOptions +
+          "</select></td></tr>"
+        );
+      })
+      .join("");
+  }
+
+  function applySettingsFields() {
+    state.schoolName = $("schoolNameInput").value.trim() || "Okul Nöbet Çizelgesi";
+    state.principalName = $("principalNameInput").value.trim() || "Oktay ŞİRİN";
+    state.principalTitle = $("principalTitleInput").value.trim() || "Okul Müdürü";
+    state.instructions = [1, 2, 3, 4].map((n) => $("instruction" + n).value.trim());
+    config.workerUrl = $("workerUrl").value.trim();
+    config.syncKey = $("syncKey").value.trim();
+    config.syncToken = $("syncToken").value.trim();
+  }
+
   function render() {
+    closeCellMenu();
     renderHeader();
     renderSchedule();
     renderTeachers();
     renderPins();
     renderDouble();
+    renderSettings();
   }
 
   function resetTeacherForm() {
@@ -449,12 +629,63 @@
     $("teacherExcluded").checked = false;
   }
 
-  function fillSettings() {
-    $("schoolNameInput").value = state.schoolName || "";
-    $("workerUrl").value = config.workerUrl || "";
-    $("syncKey").value = config.syncKey || "";
-    $("syncToken").value = config.syncToken || "";
-    $("syncStatusText").textContent = config.lastSyncStatus || "Senkron kapalı. Uygulama çevrimdışı çalışır.";
+  function downloadBlob(filename, blob) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function sheetFileStem() {
+    return "nobet-cizelgesi-" + state.currentWeekStart;
+  }
+
+  async function saveBinary(filename, bytes, mime) {
+    if (window.nobetAPI && window.nobetAPI.saveBinary) {
+      return window.nobetAPI.saveBinary({
+        defaultPath: filename,
+        data: Array.from(bytes),
+      });
+    }
+    downloadBlob(filename, new Blob([bytes], { type: mime }));
+    return { ok: true };
+  }
+
+  function preparePrintFit() {
+    const sheet = $("rosterSheet");
+    sheet.style.transform = "";
+    sheet.style.width = "";
+    const pageW = 1060;
+    const pageH = 740;
+    const rect = sheet.getBoundingClientRect();
+    const scale = Math.min(1, pageW / Math.max(rect.width, 1), pageH / Math.max(rect.height, 1));
+    if (scale < 1) {
+      sheet.style.transformOrigin = "top left";
+      sheet.style.transform = "scale(" + scale + ")";
+    }
+  }
+
+  async function printSheet() {
+    setTab("cizelge");
+    preparePrintFit();
+    if (window.nobetAPI && window.nobetAPI.printPage) {
+      await window.nobetAPI.printPage();
+    } else {
+      window.print();
+    }
+  }
+
+  async function saveAll() {
+    if ($("panel-ayarlar")) applySettingsFields();
+    config.lastSyncStatus = config.workerUrl
+      ? "Ayarlar kaydedildi. Senkron isteğe bağlıdır."
+      : "Senkron kapalı. Uygulama çevrimdışı çalışır.";
+    await persistNow();
+    await Storage.saveConfig(config);
+    render();
+    toast("Kaydedildi.");
   }
 
   function loadSample() {
@@ -563,6 +794,26 @@
   }
 
   function bindSheetEvents(table) {
+    table.addEventListener("mousedown", (event) => {
+      const select = event.target.closest("select[data-weekday]");
+      if (!select) return;
+      event.preventDefault();
+    });
+    table.addEventListener("click", (event) => {
+      const select = event.target.closest("select[data-weekday]");
+      if (!select) return;
+      event.preventDefault();
+      openSheetSelect(select);
+    });
+    table.addEventListener("keydown", (event) => {
+      const select = event.target.closest("select[data-weekday]");
+      if (!select) return;
+      if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown") {
+        event.preventDefault();
+        openSheetSelect(select);
+      }
+      if (event.key === "Escape") closeCellMenu();
+    });
     table.addEventListener("change", (event) => {
       const select = event.target.closest("select[data-weekday]");
       if (!select) return;
@@ -587,6 +838,14 @@
   }
 
   function bind() {
+    document.addEventListener("mousedown", (event) => {
+      if (!openCellMenu) return;
+      if (event.target.closest(".cell-menu") || event.target.closest("select[data-weekday]")) return;
+      closeCellMenu();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeCellMenu();
+    });
     document.querySelectorAll(".tab").forEach((btn) => {
       btn.addEventListener("click", () => setTab(btn.dataset.tab));
     });
@@ -628,18 +887,57 @@
       loadSample();
     });
     $("btnGenerate").addEventListener("click", () => generate());
-    $("btnPrint").addEventListener("click", () => window.print());
+    $("btnPrint").addEventListener("click", () => {
+      printSheet();
+    });
+    $("btnExcel").addEventListener("click", async () => {
+      const xml = window.NobetExport.buildExcel(state);
+      const bytes = new TextEncoder().encode(xml);
+      await saveBinary(sheetFileStem() + ".xls", bytes, "application/vnd.ms-excel");
+      toast("Excel dosyası indirildi.");
+    });
+    $("btnPdf").addEventListener("click", async () => {
+      const bytes = window.NobetExport.buildPdf(state);
+      await saveBinary(sheetFileStem() + ".pdf", bytes, "application/pdf");
+      toast("PDF dosyası indirildi.");
+    });
+    $("btnSaveAll").addEventListener("click", () => {
+      saveAll();
+    });
 
     bindSheetEvents($("scheduleTable"));
     bindSheetEvents($("cikisTable"));
 
-    $("principalName").addEventListener("change", () => {
-      state.principalName = $("principalName").value.trim() || "Oktay ŞİRİN";
-      persist();
+    $("ciftPlace").addEventListener("change", () => {
+      renderDouble();
     });
-    $("principalTitle").addEventListener("change", () => {
-      state.principalTitle = $("principalTitle").value.trim() || "Okul Müdürü";
+
+    $("ciftAssignForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const teacherId = $("ciftTeacher").value;
+      const weekday = Number($("ciftDay").value);
+      const placeId = $("ciftPlace").value;
+      if (!teacherId || !weekday || !placeId) {
+        toast("Öğretmen, gün ve yer seçin.");
+        return;
+      }
+      const teacher = Model.teacherById(state, teacherId);
+      const place = Model.placeById(state, placeId);
+      if (!teacher || !place || !Scheduler.eligibleForPlace(teacher, place, Model.poolTeachers(state))) {
+        toast("Bu öğretmen bu yere yazılamaz.");
+        return;
+      }
+      const week = currentWeek();
+      Scheduler.setAssignment(week, weekday, placeId, teacherId);
+      Scheduler.setAssignmentRed(week, weekday, placeId, true);
+      week.ciftPlaces = week.ciftPlaces || {};
+      week.ciftPlaces[Model.cellKey(weekday, placeId)] = "tab";
+      if (place.section !== "cikis") {
+        Scheduler.refreshCikis(state, state.currentWeekStart, weekday);
+        week.ciftPlaces[Model.cellKey(weekday, placeId)] = "tab";
+      }
       persist();
+      toast("Çift nöbet kaydedildi.");
     });
 
     $("placeForm").addEventListener("submit", (event) => {
@@ -788,27 +1086,45 @@
       persist();
     });
 
-    $("btnSettings").addEventListener("click", () => {
-      fillSettings();
-      $("settingsModal").classList.remove("hidden");
+    $("btnSettings").addEventListener("click", () => setTab("ayarlar"));
+    ["schoolNameInput", "principalNameInput", "principalTitleInput", "instruction1", "instruction2", "instruction3", "instruction4"].forEach((id) => {
+      $(id).addEventListener("change", () => {
+        applySettingsFields();
+        persist();
+      });
     });
-    $("btnCloseSettings").addEventListener("click", () => $("settingsModal").classList.add("hidden"));
-    $("settingsModal").addEventListener("click", (event) => {
-      if (event.target.id === "settingsModal") $("settingsModal").classList.add("hidden");
+    $("settingsTeacherTable").addEventListener("change", (event) => {
+      const groupId = event.target.getAttribute("data-settings-group");
+      const activeId = event.target.getAttribute("data-settings-active");
+      const excludedId = event.target.getAttribute("data-settings-excluded");
+      const ortaokulId = event.target.getAttribute("data-settings-ortaokul");
+      const teacher = Model.teacherById(state, groupId || activeId || excludedId || ortaokulId);
+      if (!teacher) return;
+      if (groupId) teacher.group = event.target.value;
+      if (activeId) teacher.active = event.target.checked;
+      if (excludedId) teacher.excluded = event.target.checked;
+      if (ortaokulId) {
+        teacher.ortaokul = event.target.checked;
+        if (state.weeks[state.currentWeekStart]) Scheduler.refreshCikis(state, state.currentWeekStart);
+      }
+      persist();
     });
-
-    $("btnSaveSettings").addEventListener("click", async () => {
-      state.schoolName = $("schoolNameInput").value.trim() || "Okul Nöbet Çizelgesi";
-      config.workerUrl = $("workerUrl").value.trim();
-      config.syncKey = $("syncKey").value.trim();
-      config.syncToken = $("syncToken").value.trim();
-      config.lastSyncStatus = config.workerUrl
-        ? "Ayarlar kaydedildi. Senkron isteğe bağlıdır."
-        : "Senkron kapalı. Uygulama çevrimdışı çalışır.";
-      await persistNow();
-      await Storage.saveConfig(config);
-      render();
-      toast("Ayarlar kaydedildi.");
+    $("settingsPinTable").addEventListener("change", (event) => {
+      const placeId = event.target.getAttribute("data-settings-place-pin");
+      const dayId = event.target.getAttribute("data-settings-day-pin");
+      if (placeId) {
+        if (event.target.value) state.placePins[placeId] = event.target.value;
+        else delete state.placePins[placeId];
+      }
+      if (dayId) {
+        if (event.target.value) state.dayPins[dayId] = Number(event.target.value);
+        else delete state.dayPins[dayId];
+      }
+      persist();
+    });
+    $("btnSampleSettings").addEventListener("click", () => {
+      if (state.teachers.length && !window.confirm("Mevcut kayıt örnek çizelgeyle değiştirilsin mi?")) return;
+      loadSample();
     });
 
     $("btnHealth").addEventListener("click", async () => {

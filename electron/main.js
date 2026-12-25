@@ -122,6 +122,28 @@ app.whenReady().then(() => {
     return { ok: true };
   });
 
+  ipcMain.handle("sheet:save", async (_e, payload) => {
+    const win = BrowserWindow.getFocusedWindow();
+    const result = await dialog.showSaveDialog(win, {
+      title: "Çizelgeyi kaydet",
+      defaultPath: payload && payload.defaultPath ? payload.defaultPath : "nobet-cizelgesi",
+    });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    const bytes = Buffer.from((payload && payload.data) || []);
+    fs.writeFileSync(result.filePath, bytes);
+    return { ok: true, filePath: result.filePath };
+  });
+
+  ipcMain.handle("sheet:print", async () => {
+    const win = BrowserWindow.getFocusedWindow();
+    if (!win) return { error: "Pencere yok." };
+    return new Promise((resolve) => {
+      win.webContents.print({ silent: false, printBackground: true, landscape: true, pageSize: "A4" }, (ok, failureReason) => {
+        resolve(ok ? { ok: true } : { error: failureReason || "Yazdırılamadı." });
+      });
+    });
+  });
+
   ipcMain.handle("state:export", async () => {
     const win = BrowserWindow.getFocusedWindow();
     const result = await dialog.showSaveDialog(win, {
