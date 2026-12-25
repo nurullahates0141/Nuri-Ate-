@@ -346,6 +346,37 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(Scheduler.ciftNumberAt(state, weekStart, 2, "yer_kat_1", "t0"), 2);
   });
 
+  it("çift nöbet yalnızca ana çizelgede işaretlenen hücreyi sayar", () => {
+    const state = Model.sampleState();
+    const tarik = state.teachers.find((teacher) => teacher.name === "TARIK B. ÇALIKOĞLU");
+    const tugba = state.teachers.find((teacher) => teacher.name === "TUĞBA SAY");
+    const semih = state.teachers.find((teacher) => teacher.name === "SEMİH TEMEL");
+    const fatma = state.teachers.find((teacher) => teacher.name === "FATMA KOÇ");
+    assert.equal(Scheduler.ciftCount(state, tarik.id), 1);
+    assert.equal(Scheduler.ciftCount(state, tugba.id), 1);
+    assert.equal(Scheduler.ciftCount(state, semih.id), 0);
+    assert.equal(Scheduler.ciftCount(state, fatma.id), 0);
+    const report = Scheduler.doubleDutyReport(state, "2026-12-21");
+    assert.equal(report.records.length, 3);
+    assert.deepEqual(report.records.map((record) => record.placeName).sort(), ["BAHÇE KAPI", "BAHÇE ÜST", "KAT ZEMİN"]);
+    assert.equal(report.visible.some((row) => row.teacher.name === "FATMA KOÇ"), false);
+    assert.equal(report.visible.some((row) => row.teacher.name === "ESMANUR ÇALIŞKAN"), false);
+    assert.equal(Scheduler.toggleCiftCell(state.weeks["2026-12-21"], 1, "yer_cikis_kat_2", state), false);
+  });
+
+  it("excel indirmesi gerçek xlsx çalışma kitabı üretir", () => {
+    global.NobetModel = Model;
+    require("../src/export-sheet");
+    const bytes = global.NobetExport.buildExcel(Model.sampleState());
+    assert.equal(bytes[0], 0x50);
+    assert.equal(bytes[1], 0x4b);
+    const text = Buffer.from(bytes).toString("utf8");
+    assert.ok(text.includes("xl/workbook.xml"));
+    assert.ok(text.includes("21 - 25 ARALIK 2026"));
+    assert.ok(text.includes("orientation=\"landscape\""));
+    assert.equal(text.includes("mso-application"), false);
+  });
+
   it("aynı öğretmen kaydını bir kez tutar", () => {
     const state = Model.sampleState();
     const first = state.teachers[0];

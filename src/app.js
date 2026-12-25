@@ -86,11 +86,10 @@
 
   function teacherOptionNumber(teacher, weekday, placeId) {
     const week = currentWeek();
-    if (Scheduler.isCiftCell(week, weekday, placeId, state)) {
-      const assigned = Scheduler.ciftNumberAt(state, state.currentWeekStart, weekday, placeId, teacher.id);
-      if (assigned) return assigned;
-    }
-    return Scheduler.ciftCount(state, teacher.id) + 1;
+    if (!Scheduler.isCiftTrackedCell(week, weekday, placeId, state)) return "";
+    const assigned = Scheduler.ciftNumberAt(state, state.currentWeekStart, weekday, placeId, teacher.id);
+    if (assigned) return " " + assigned + ".";
+    return " " + (Scheduler.ciftCount(state, teacher.id) + 1) + ".";
   }
 
   function openSheetSelect(select) {
@@ -109,7 +108,7 @@
         item.textContent = "—";
       } else {
         const teacher = Model.teacherById(state, opt.value);
-        item.textContent = teacher ? teacher.name + " " + teacherOptionNumber(teacher, weekday, placeId) + "." : opt.textContent;
+        item.textContent = teacher ? teacher.name + teacherOptionNumber(teacher, weekday, placeId) : opt.textContent;
       }
       item.addEventListener("click", (event) => {
         event.preventDefault();
@@ -481,7 +480,7 @@
       placeSelect.innerHTML = state.places
         .slice()
         .sort((a, b) => a.order - b.order)
-        .filter((p) => !Model.isCiftExemptPlace(p))
+        .filter((p) => Scheduler.isCiftTrackPlace(state, p.id))
         .map((p) => '<option value="' + p.id + '">' + escapeHtml(Model.placeLabel(p)) + "</option>")
         .join("");
       if (previousPlace && Array.from(placeSelect.options).some((opt) => opt.value === previousPlace)) {
@@ -858,7 +857,7 @@
       event.preventDefault();
       const week = currentWeek();
       const placeId = cell.dataset.place;
-      if (Model.isCiftExemptPlaceId(state, placeId)) {
+      if (!Scheduler.isCiftTrackPlace(state, placeId)) {
         toast("Bu yer çift nöbete girmez.");
         return;
       }
@@ -888,8 +887,14 @@
       setWeekStart(Model.addDays(Model.mondayOf(state.currentWeekStart), -7));
       persist();
     });
-    $("btnNextWeek").addEventListener("click", () => {
-      setWeekStart(Model.addDays(Model.mondayOf(state.currentWeekStart), 7));
+    $("btnNextWeek").addEventListener("click", async () => {
+      const next = Model.isoDate(Model.addDays(Model.mondayOf(state.currentWeekStart), 7));
+      setWeekStart(next);
+      const week = currentWeek();
+      if (!week.assignments || !week.assignments.length) {
+        await generate();
+        return;
+      }
       persist();
     });
     $("btnThisWeek").addEventListener("click", () => {
@@ -922,9 +927,12 @@
       printSheet();
     });
     $("btnExcel").addEventListener("click", async () => {
-      const xml = window.NobetExport.buildExcel(state);
-      const bytes = new TextEncoder().encode(xml);
-      await saveBinary(sheetFileStem() + ".xls", bytes, "application/vnd.ms-excel");
+      const bytes = window.NobetExport.buildExcel(state);
+      await saveBinary(
+        sheetFileStem() + ".xlsx",
+        bytes,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
       toast("Excel dosyası indirildi.");
     });
     $("btnPdf").addEventListener("click", async () => {
@@ -954,7 +962,7 @@
       }
       const teacher = Model.teacherById(state, teacherId);
       const place = Model.placeById(state, placeId);
-      if (Model.isCiftExemptPlace(place)) {
+      if (!Scheduler.isCiftTrackPlace(state, placeId)) {
         toast("Bu yer çift nöbete girmez.");
         return;
       }

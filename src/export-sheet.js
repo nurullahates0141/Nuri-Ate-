@@ -71,87 +71,252 @@
     return rows;
   }
 
-  function excelCell(text, style, mergeAcross) {
-    const merge = mergeAcross ? ' ss:MergeAcross="' + mergeAcross + '"' : "";
-    return '<Cell ss:StyleID="' + style + '"' + merge + '><Data ss:Type="String">' + xmlEscape(text || "") + "</Data></Cell>";
+  function colName(index) {
+    return String.fromCharCode(65 + index);
+  }
+
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i += 1) {
+      crc ^= bytes[i];
+      for (let bit = 0; bit < 8; bit += 1) {
+        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function zipStore(files) {
+    const encoder = new TextEncoder();
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    files.forEach(function (file) {
+      const name = encoder.encode(file.name);
+      const data = typeof file.data === "string" ? encoder.encode(file.data) : file.data;
+      const crc = crc32(data);
+      const local = new Uint8Array(30 + name.length + data.length);
+      const view = new DataView(local.buffer);
+      view.setUint32(0, 0x04034b50, true);
+      view.setUint16(4, 20, true);
+      view.setUint16(6, 0x0800, true);
+      view.setUint16(8, 0, true);
+      view.setUint32(14, crc, true);
+      view.setUint32(18, data.length, true);
+      view.setUint32(22, data.length, true);
+      view.setUint16(26, name.length, true);
+      local.set(name, 30);
+      local.set(data, 30 + name.length);
+      locals.push(local);
+
+      const central = new Uint8Array(46 + name.length);
+      const cview = new DataView(central.buffer);
+      cview.setUint32(0, 0x02014b50, true);
+      cview.setUint16(4, 20, true);
+      cview.setUint16(6, 20, true);
+      cview.setUint16(8, 0x0800, true);
+      cview.setUint16(10, 0, true);
+      cview.setUint32(16, crc, true);
+      cview.setUint32(20, data.length, true);
+      cview.setUint32(24, data.length, true);
+      cview.setUint16(28, name.length, true);
+      cview.setUint32(42, offset, true);
+      central.set(name, 46);
+      centrals.push(central);
+      offset += local.length;
+    });
+    const centralSize = centrals.reduce(function (sum, part) { return sum + part.length; }, 0);
+    const end = new Uint8Array(22);
+    const eview = new DataView(end.buffer);
+    eview.setUint32(0, 0x06054b50, true);
+    eview.setUint16(8, files.length, true);
+    eview.setUint16(10, files.length, true);
+    eview.setUint32(12, centralSize, true);
+    eview.setUint32(16, offset, true);
+    const total = offset + centralSize + end.length;
+    const out = new Uint8Array(total);
+    let pos = 0;
+    locals.concat(centrals).concat([end]).forEach(function (part) {
+      out.set(part, pos);
+      pos += part.length;
+    });
+    return out;
+  }
+
+  function xlsxCell(ref, text, style) {
+    return (
+      '<c r="' + ref + '" s="' + style + '" t="inlineStr"><is><t>' +
+      xmlEscape(text || "") +
+      "</t></is></c>"
+    );
   }
 
   function buildExcel(state) {
     const Model = root.NobetModel;
     const week = currentWeek(state);
     const days = Model.WEEKDAYS;
+    const style = {
+      plain: 0, header: 1, date: 2, gray: 3, yellow: 4, name: 5, cift: 6, tab: 7,
+      band: 8, cikisPlace: 9, cikisName: 10, title: 11, instruction: 12, note: 13,
+      principal: 14, principalTitle: 15,
+    };
     const rows = [];
+    const merges = [];
+    let rowNumber = 1;
 
-    rows.push(
-      "<Row ss:Height=\"24\">" +
-        excelCell(Model.sheetWeekLabel(state.currentWeekStart), "date") +
-        days.map(function (day) { return excelCell(day.header, "header"); }).join("") +
-      "</Row>"
-    );
+    function addRow(height, cells) {
+      rows.push('<row r="' + rowNumber + '" ht="' + height + '" customHeight="1">' + cells.join("") + "</row>");
+      rowNumber += 1;
+      return rowNumber - 1;
+    }
+
+    addRow(24, [xlsxCell("A1", Model.sheetWeekLabel(state.currentWeekStart), style.date)].concat(
+      days.map(function (day, index) { return xlsxCell(colName(index + 1) + "1", day.header, style.header); })
+    ));
 
     function placeRows(section) {
       Model.placesBySection(state, section).forEach(function (place) {
-        const placeStyle = section === "cikis" ? "cikisPlace" : place.tone === "gray" ? "gray" : "yellow";
-        const cells = [excelCell(place.name, placeStyle)];
-        days.forEach(function (day) {
+        const placeStyle = section === "cikis" ? style.cikisPlace : place.tone === "gray" ? style.gray : style.yellow;
+        const cells = [xlsxCell("A" + rowNumber, place.name, placeStyle)];
+        days.forEach(function (day, index) {
           const mark = cellMark(state, week, day.id, place.id);
-          const style = mark.tab ? "tab" : mark.cift ? "cift" : section === "cikis" ? "cikisName" : "name";
-          cells.push(excelCell(cellText(state, week, day.id, place.id), style));
+          const cellStyle = mark.tab ? style.tab : mark.cift ? style.cift : section === "cikis" ? style.cikisName : style.name;
+          cells.push(xlsxCell(colName(index + 1) + rowNumber, cellText(state, week, day.id, place.id), cellStyle));
         });
-        rows.push('<Row ss:Height="22">' + cells.join("") + "</Row>");
+        addRow(22, cells);
       });
     }
 
     placeRows("main");
-    rows.push('<Row ss:Height="10"></Row>');
-    rows.push('<Row ss:Height="24">' + excelCell("ÇIKIŞ", "bandLeft", 5) + "</Row>");
+    addRow(10, []);
+    const bandRow = addRow(24, [xlsxCell("A" + rowNumber, "ÇIKIŞ", style.band)].concat(
+      [1, 2, 3, 4, 5].map(function (index) { return xlsxCell(colName(index) + rowNumber, "", style.band); })
+    ));
+    merges.push("A" + bandRow + ":F" + bandRow);
     placeRows("cikis");
-    rows.push('<Row ss:Height="10"></Row>');
-    rows.push('<Row ss:Height="22">' + excelCell("Görev talimatnamesi", "title", 5) + "</Row>");
+    addRow(10, []);
+    const titleRow = addRow(22, [xlsxCell("A" + rowNumber, "Görev talimatnamesi", style.title)]);
+    merges.push("A" + titleRow + ":F" + titleRow);
     instructionsOf(state).forEach(function (line, index) {
-      rows.push('<Row ss:Height="20">' + excelCell(index + 1 + ". " + line, index === 3 ? "note" : "instruction", 5) + "</Row>");
+      const noteRow = addRow(20, [xlsxCell("A" + rowNumber, index + 1 + ". " + line, index === 3 ? style.note : style.instruction)]);
+      merges.push("A" + noteRow + ":F" + noteRow);
     });
-    rows.push('<Row ss:Height="16"></Row>');
-    rows.push('<Row ss:Height="22">' + excelCell("", "plain", 3) + excelCell(state.principalName || "Oktay ŞİRİN", "principal", 1) + "</Row>");
-    rows.push('<Row ss:Height="20">' + excelCell("", "plain", 3) + excelCell(state.principalTitle || "Okul Müdürü", "principalTitle", 1) + "</Row>");
+    addRow(16, []);
+    const principalRow = addRow(22, [xlsxCell("E" + rowNumber, state.principalName || "Oktay ŞİRİN", style.principal)]);
+    merges.push("E" + principalRow + ":F" + principalRow);
+    const titleSignRow = addRow(20, [xlsxCell("E" + rowNumber, state.principalTitle || "Okul Müdürü", style.principalTitle)]);
+    merges.push("E" + titleSignRow + ":F" + titleSignRow);
 
-    return (
-      '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      '<?mso-application progid="Excel.Sheet"?>\n' +
-      '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" ' +
-      'xmlns:o="urn:schemas-microsoft-com:office:office" ' +
-      'xmlns:x="urn:schemas-microsoft-com:office:excel" ' +
-      'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n' +
-      "<Styles>" +
-      '<Style ss:ID="plain"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/></Style>' +
-      '<Style ss:ID="header"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Color="#FFFFFF" ss:Size="11"/><Interior ss:Color="#1F4E79" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#1F4E79"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#1F4E79"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#1F4E79"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#1F4E79"/></Borders></Style>' +
-      '<Style ss:ID="date"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Color="#F4E4B3" ss:Size="11"/><Interior ss:Color="#1F4E79" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#1F4E79"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#1F4E79"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#1F4E79"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#1F4E79"/></Borders></Style>' +
-      '<Style ss:ID="gray"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Size="10"/><Interior ss:Color="#D9D9D9" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/></Borders></Style>' +
-      '<Style ss:ID="yellow"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Size="10"/><Interior ss:Color="#FFF2CC" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/></Borders></Style>' +
-      '<Style ss:ID="name"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Size="10"/><Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/></Borders></Style>' +
-      '<Style ss:ID="cift"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Size="10" ss:Color="#FF0000"/><Interior ss:Color="#C6EFCE" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/></Borders></Style>' +
-      '<Style ss:ID="tab"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Size="10" ss:Color="#7A1212"/><Interior ss:Color="#F4C7C3" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/></Borders></Style>' +
-      '<Style ss:ID="band"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Color="#FFFFFF" ss:Size="12"/><Interior ss:Color="#C4A035" ss:Pattern="Solid"/></Style>' +
-      '<Style ss:ID="bandLeft"><Alignment ss:Horizontal="Left" ss:Vertical="Center" ss:Indent="1"/><Font ss:Bold="1" ss:Color="#FFFFFF" ss:Size="12"/><Interior ss:Color="#C4A035" ss:Pattern="Solid"/></Style>' +
-      '<Style ss:ID="cikisPlace"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Size="10"/><Interior ss:Color="#FFF2CC" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/></Borders></Style>' +
-      '<Style ss:ID="cikisName"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Size="10"/><Interior ss:Color="#FFF8DC" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B4B4B4"/></Borders></Style>' +
-      '<Style ss:ID="title"><Alignment ss:Horizontal="Left" ss:Vertical="Center"/><Font ss:Bold="1" ss:Size="12"/></Style>' +
-      '<Style ss:ID="instruction"><Alignment ss:Horizontal="Left" ss:Vertical="Center"/><Font ss:Size="10"/></Style>' +
-      '<Style ss:ID="note"><Alignment ss:Horizontal="Left" ss:Vertical="Center"/><Font ss:Size="10" ss:Color="#E36B7A" ss:Italic="1"/></Style>' +
-      '<Style ss:ID="principal"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Size="12"/></Style>' +
-      '<Style ss:ID="principalTitle"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Size="11"/></Style>' +
-      "</Styles>\n" +
-      '<Worksheet ss:Name="Cizelge"><Table>' +
-      '<Column ss:Width="130"/><Column ss:Width="120"/><Column ss:Width="120"/><Column ss:Width="120"/><Column ss:Width="120"/><Column ss:Width="120"/>' +
-      rows.join("") +
-      "</Table>" +
-      '<WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">' +
-      "<PageSetup><Layout x:Orientation=\"Landscape\"/><Header x:Margin=\"0.2\"/><Footer x:Margin=\"0.2\"/>" +
-      '<PageMargins x:Bottom="0.3" x:Left="0.3" x:Right="0.3" x:Top="0.3"/></PageSetup>' +
-      "<FitToPage/><Print><FitWidth>1</FitWidth><FitHeight>1</FitHeight><ValidPrinterInfo/></Print>" +
-      "</WorksheetOptions>" +
-      "</Worksheet></Workbook>"
-    );
+    const sheet =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+      '<dimension ref="A1:F' + (rowNumber - 1) + '"/>' +
+      '<sheetViews><sheetView workbookViewId="0"/></sheetViews>' +
+      '<sheetFormatPr defaultRowHeight="18"/>' +
+      '<cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="6" width="20" customWidth="1"/></cols>' +
+      "<sheetData>" + rows.join("") + "</sheetData>" +
+      '<mergeCells count="' + merges.length + '">' +
+      merges.map(function (ref) { return '<mergeCell ref="' + ref + '"/>'; }).join("") +
+      "</mergeCells>" +
+      '<pageMargins left="0.3" right="0.3" top="0.3" bottom="0.3" header="0.2" footer="0.2"/>' +
+      '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="1" paperSize="9"/>' +
+      "</worksheet>";
+
+    const styles =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<fonts count="8">' +
+      '<font><sz val="10"/><name val="Calibri"/></font>' +
+      '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+      '<font><b/><sz val="11"/><color rgb="FFF4E4B3"/><name val="Calibri"/></font>' +
+      '<font><b/><sz val="10"/><name val="Calibri"/></font>' +
+      '<font><b/><sz val="10"/><color rgb="FFFF0000"/><name val="Calibri"/></font>' +
+      '<font><b/><sz val="10"/><color rgb="FF7A1212"/><name val="Calibri"/></font>' +
+      '<font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+      '<font><i/><sz val="10"/><color rgb="FFE36B7A"/><name val="Calibri"/></font>' +
+      "</fonts>" +
+      '<fills count="10">' +
+      '<fill><patternFill patternType="none"/></fill>' +
+      '<fill><patternFill patternType="gray125"/></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FF1F4E79"/><bgColor rgb="FF1F4E79"/></patternFill></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor rgb="FFD9D9D9"/></patternFill></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor rgb="FFFFF2CC"/></patternFill></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/><bgColor rgb="FFFFFFFF"/></patternFill></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFC6EFCE"/><bgColor rgb="FFC6EFCE"/></patternFill></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFF4C7C3"/><bgColor rgb="FFF4C7C3"/></patternFill></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFC4A035"/><bgColor rgb="FFC4A035"/></patternFill></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF8DC"/><bgColor rgb="FFFFF8DC"/></patternFill></fill>' +
+      "</fills>" +
+      '<borders count="3">' +
+      '<border><left/><right/><top/><bottom/><diagonal/></border>' +
+      '<border><left style="thin"><color rgb="FF1F4E79"/></left><right style="thin"><color rgb="FF1F4E79"/></right><top style="thin"><color rgb="FF1F4E79"/></top><bottom style="thin"><color rgb="FF1F4E79"/></bottom><diagonal/></border>' +
+      '<border><left style="thin"><color rgb="FFB4B4B4"/></left><right style="thin"><color rgb="FFB4B4B4"/></right><top style="thin"><color rgb="FFB4B4B4"/></top><bottom style="thin"><color rgb="FFB4B4B4"/></bottom><diagonal/></border>' +
+      "</borders>" +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="16">' +
+      '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="3" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="3" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="3" fillId="5" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="4" fillId="6" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="5" fillId="7" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="6" fillId="8" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>' +
+      '<xf numFmtId="0" fontId="3" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="3" fillId="9" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="7" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      "</cellXfs>" +
+      "</styleSheet>";
+
+    return zipStore([
+      {
+        name: "[Content_Types].xml",
+        data:
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+          '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+          '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+          "</Types>",
+      },
+      {
+        name: "_rels/.rels",
+        data:
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+          "</Relationships>",
+      },
+      {
+        name: "xl/workbook.xml",
+        data:
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+          '<sheets><sheet name="Cizelge" sheetId="1" r:id="rId1"/></sheets>' +
+          "</workbook>",
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        data:
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+          '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          "</Relationships>",
+      },
+      { name: "xl/styles.xml", data: styles },
+      { name: "xl/worksheets/sheet1.xml", data: sheet },
+    ]);
   }
 
   function drawSheet(state) {
