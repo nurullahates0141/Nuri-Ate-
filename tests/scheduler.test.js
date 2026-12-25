@@ -392,7 +392,10 @@ describe("nöbet çizelgesi üretici", () => {
       assert.equal(assignment, undefined);
       assert.equal(Scheduler.isCiftCell(state.weeks["2026-12-28"], weekday, placeId, state), true);
     });
-    assert.equal(state.weeks["2026-12-28"].assignments.length, 40);
+    assert.equal(state.weeks["2026-12-28"].assignments.length, 44);
+    [[2, "yer_kat_zemin"], [2, "yer_cikis_kat_2"], [4, "yer_kat_1"], [4, "yer_cikis_kat_2"]].forEach((cell) => {
+      assert.equal(state.weeks["2026-12-28"].assignments.some((item) => item.weekday === cell[0] && item.placeId === cell[1]), true);
+    });
     assert.equal(state.weeks["2026-12-21"].assignments.length, 50);
     const again = Scheduler.advanceCiftPlaces(advanced);
     assert.equal(again["2:yer_bahce_kapi"], true);

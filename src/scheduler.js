@@ -484,6 +484,42 @@
 
     ensureOrtaokulCoverage();
 
+    function ortaokulOnMain(weekday) {
+      return teachers.filter(function (teacher) {
+        if (!teacher.ortaokul) return false;
+        return dutyPlaces.some(function (place) { return cell[key(weekday, place.id)] === teacher.id; });
+      }).length;
+    }
+
+    function fillOpenOrdinaryCells() {
+      WEEKDAYS.forEach(function (day) {
+        dutyPlaces.forEach(function (place) {
+          if (cell[key(day.id, place.id)] || isPlannedCift(day.id, place.id)) return;
+          const waiting = teachers.filter(function (teacher) {
+            return fixedDays[teacher.id] === day.id && !(weekCount[teacher.id] || 0) && canPlace(teacher, day.id, place);
+          });
+          if (waiting.length) {
+            assign(sortCandidates(waiting, place.id)[0], day.id, place);
+            return;
+          }
+          const sameDay = teachers.filter(function (teacher) {
+            if (!assignedOnDay(teacher.id, day.id)) return false;
+            if (!eligibleForPlace(teacher, place, teachers)) return false;
+            const pinPlace = state.placePins[teacher.id];
+            if (pinPlace && pinPlace !== place.id) return false;
+            if (fixedDays[teacher.id] && fixedDays[teacher.id] !== day.id) return false;
+            return true;
+          });
+          const needOrtaokul = ortaokulOnMain(day.id) < 2;
+          const preferred = needOrtaokul ? sameDay.filter(function (teacher) { return teacher.ortaokul; }) : [];
+          const chosen = sortCandidates(preferred.length ? preferred : sameDay, place.id)[0];
+          if (chosen) assign(chosen, day.id, place);
+        });
+      });
+    }
+
+    fillOpenOrdinaryCells();
+
     assignCikisFromMain(state, {
       places: places,
       teachers: teachers,
@@ -589,6 +625,32 @@
           if (a.distance !== b.distance) return a.distance - b.distance;
           return a.teacher.name.localeCompare(b.teacher.name, "tr");
         });
+        if (!candidates.length) {
+          teachers.forEach(function (teacher) {
+            if (!teacher.ortaokul || !teacher.active || teacher.excluded) return;
+            if (taken[teacher.id]) return;
+            let dutyPlaceId = "";
+            let dutyDay = 0;
+            WEEKDAYS.forEach(function (dutyDayItem) {
+              mainPlacesInOrder(state).forEach(function (mainPlace) {
+                if (!dutyPlaceId && ctx.getMainTeacher(dutyDayItem.id, mainPlace.id) === teacher.id) {
+                  dutyPlaceId = mainPlace.id;
+                  dutyDay = dutyDayItem.id;
+                }
+              });
+            });
+            if (!dutyPlaceId) return;
+            candidates.push({
+              teacher: teacher,
+              distance: placeDistance(state, dutyPlaceId, target.id) + (dutyDay === day.id ? 0 : 10),
+              dutyPlaceId: dutyPlaceId,
+            });
+          });
+          candidates.sort(function (a, b) {
+            if (a.distance !== b.distance) return a.distance - b.distance;
+            return a.teacher.name.localeCompare(b.teacher.name, "tr");
+          });
+        }
         if (!candidates.length) return;
         const chosen = candidates[0].teacher;
         ctx.setCikisTeacher(day.id, cikisPlace, chosen);
