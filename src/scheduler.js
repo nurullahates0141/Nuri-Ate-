@@ -100,30 +100,20 @@
       return earlier.length ? weeks[earlier[0]] : null;
     }
 
+    function isReferenceCift(week, weekday, placeId) {
+      return Boolean(week && week.ciftPlaces && week.ciftPlaces[weekday + ":" + placeId]);
+    }
+
     function mainDutyWeekdayMap(week) {
       const map = {};
       ((week && week.assignments) || []).forEach(function (assignment) {
         const place = places.find(function (item) { return item.id === assignment.placeId; });
         if (!place || place.section === "cikis") return;
         if (place.role === "idareci" || place.role === "anasinifi_sabah" || place.role === "anasinifi_oglen") return;
+        if (isReferenceCift(week, assignment.weekday, assignment.placeId)) return;
         if (!map[assignment.teacherId]) map[assignment.teacherId] = assignment.weekday;
       });
       return map;
-    }
-
-    function sampleCiftTeachers(week) {
-      const set = {};
-      Object.keys((week && week.ciftPlaces) || {}).forEach(function (cellKey) {
-        const split = String(cellKey).indexOf(":");
-        if (split < 0) return;
-        const weekday = Number(String(cellKey).slice(0, split));
-        const placeId = String(cellKey).slice(split + 1);
-        const assignment = ((week && week.assignments) || []).find(function (item) {
-          return item.weekday === weekday && item.placeId === placeId;
-        });
-        if (assignment && assignment.teacherId) set[assignment.teacherId] = true;
-      });
-      return set;
     }
 
     const reference = referenceWeek();
@@ -139,10 +129,9 @@
       }
     }
     if (reference) {
-      const exempt = sampleCiftTeachers(reference);
       const days = mainDutyWeekdayMap(reference);
       Object.keys(days).forEach(function (teacherId) {
-        if (!exempt[teacherId]) fixedDays[teacherId] = days[teacherId];
+        fixedDays[teacherId] = days[teacherId];
       });
     }
 
@@ -425,6 +414,7 @@
       const found = (source.assignments || []).find(function (item) {
         if (item.teacherId !== teacherId) return false;
         const place = places.find(function (entry) { return entry.id === item.placeId; });
+        if (isReferenceCift(source, item.weekday, item.placeId)) return false;
         return place && place.section !== "cikis" && place.role !== "idareci" && place.role !== "anasinifi_sabah" && place.role !== "anasinifi_oglen";
       });
       return found ? found.placeId : "";
