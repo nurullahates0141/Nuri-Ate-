@@ -67,14 +67,6 @@
     });
   }
 
-  function setSubtab(name) {
-    document.querySelectorAll(".subtab").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.subtab === name);
-    });
-    $("sub-yer").classList.toggle("active", name === "yer");
-    $("sub-gun").classList.toggle("active", name === "gun");
-  }
-
   let openCellMenu = null;
 
   function closeCellMenu() {
@@ -399,35 +391,45 @@
 
   function renderPins() {
     const teachers = uniqueTeachers(state.teachers).sort((a, b) => a.name.localeCompare(b.name, "tr"));
-    const placeBody = $("placePinTable").querySelector("tbody");
-    const dayBody = $("dayPinTable").querySelector("tbody");
+    const body = $("pinTable").querySelector("tbody");
     if (!teachers.length) {
-      placeBody.innerHTML = '<tr><td colspan="3" class="empty">Önce öğretmen ekleyin.</td></tr>';
-      dayBody.innerHTML = '<tr><td colspan="3" class="empty">Önce öğretmen ekleyin.</td></tr>';
+      body.innerHTML = '<tr><td colspan="4" class="empty">Önce öğretmen ekleyin.</td></tr>';
       return;
     }
     const places = state.places.slice().sort((a, b) => a.order - b.order);
-    placeBody.innerHTML = teachers
+    body.innerHTML = teachers
       .map((t) => {
-        const selected = state.placePins[t.id] || "";
-        const options =
+        const selectedPlace = state.placePins[t.id] || "";
+        const selectedDay = String(state.dayPins[t.id] || "");
+        const placeOptions =
           '<option value="">Sabit değil</option>' +
           places
             .map((p) => {
-              const label = Model.placeLabel(p);
               return (
                 '<option value="' +
                 p.id +
                 '"' +
-                (p.id === selected ? " selected" : "") +
+                (p.id === selectedPlace ? " selected" : "") +
                 ">" +
-                escapeHtml(label) +
+                escapeHtml(Model.placeLabel(p)) +
                 "</option>"
               );
             })
             .join("");
+        const dayOptions =
+          '<option value="">Sabit değil</option>' +
+          Model.WEEKDAYS.map(
+            (d) =>
+              '<option value="' +
+              d.id +
+              '"' +
+              (String(d.id) === selectedDay ? " selected" : "") +
+              ">" +
+              d.name +
+              "</option>"
+          ).join("");
         return (
-          "<tr><td>" +
+          "<tr data-testid=\"pin-row\"><td>" +
           escapeHtml(t.name) +
           "</td><td>" +
           escapeHtml(t.branch || "—") +
@@ -436,38 +438,13 @@
           '" data-place-pin="' +
           t.id +
           '">' +
-          options +
-          "</select></td></tr>"
-        );
-      })
-      .join("");
-
-    dayBody.innerHTML = teachers
-      .map((t) => {
-        const selected = String(state.dayPins[t.id] || "");
-        const options =
-          '<option value="">Sabit değil</option>' +
-          Model.WEEKDAYS.map(
-            (d) =>
-              '<option value="' +
-              d.id +
-              '"' +
-              (String(d.id) === selected ? " selected" : "") +
-              ">" +
-              d.name +
-              "</option>"
-          ).join("");
-        return (
-          "<tr><td>" +
-          escapeHtml(t.name) +
-          "</td><td>" +
-          escapeHtml(t.branch || "—") +
-          '</td><td><select data-testid="day-pin-' +
+          placeOptions +
+          '</select></td><td><select data-testid="day-pin-' +
           t.id +
           '" data-day-pin="' +
           t.id +
           '">' +
-          options +
+          dayOptions +
           "</select></td></tr>"
         );
       })
@@ -919,9 +896,6 @@
     document.querySelectorAll(".tab").forEach((btn) => {
       btn.addEventListener("click", () => setTab(btn.dataset.tab));
     });
-    document.querySelectorAll(".subtab").forEach((btn) => {
-      btn.addEventListener("click", () => setSubtab(btn.dataset.subtab));
-    });
 
     $("btnPrevWeek").addEventListener("click", () => {
       setWeekStart(Model.addDays(Model.mondayOf(state.currentWeekStart), -7));
@@ -1171,22 +1145,21 @@
       }
     });
 
-    $("placePinTable").addEventListener("change", (event) => {
-      const select = event.target.closest("select[data-place-pin]");
-      if (!select) return;
-      const teacherId = select.dataset.placePin;
-      if (select.value) state.placePins[teacherId] = select.value;
-      else delete state.placePins[teacherId];
-      persist();
-    });
-
-    $("dayPinTable").addEventListener("change", (event) => {
-      const select = event.target.closest("select[data-day-pin]");
-      if (!select) return;
-      const teacherId = select.dataset.dayPin;
-      if (select.value) state.dayPins[teacherId] = Number(select.value);
-      else delete state.dayPins[teacherId];
-      persist();
+    $("pinTable").addEventListener("change", (event) => {
+      const placeSelect = event.target.closest("select[data-place-pin]");
+      const daySelect = event.target.closest("select[data-day-pin]");
+      if (placeSelect) {
+        const teacherId = placeSelect.dataset.placePin;
+        if (placeSelect.value) state.placePins[teacherId] = placeSelect.value;
+        else delete state.placePins[teacherId];
+        persist();
+      }
+      if (daySelect) {
+        const teacherId = daySelect.dataset.dayPin;
+        if (daySelect.value) state.dayPins[teacherId] = Number(daySelect.value);
+        else delete state.dayPins[teacherId];
+        persist();
+      }
     });
 
     $("btnSettings").addEventListener("click", () => setTab("ayarlar"));

@@ -49,16 +49,14 @@ textarea {
 @media (max-width: 900px) {
   .settings-grid { grid-template-columns: 1fr; }
 }
-.tab, .subtab {
+.tab {
   border: 1px solid var(--line); background: #efe8db; color: var(--ink);
   padding: 10px 14px; border-radius: 12px;
 }
-.tab.active, .subtab.active { background: var(--green); color: white; border-color: var(--green); }
-.subtabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.tab.active { background: var(--green); color: white; border-color: var(--green); }
 
 .panel { display: none; }
-.panel.active, .subpanel.active { display: block; }
-.subpanel { display: none; }
+.panel.active { display: block; }
 
 .toolbar, .week-nav, .toolbar-right, .form-actions, .card-head, .inline-form {
   display: flex; gap: 10px; align-items: center; flex-wrap: wrap;

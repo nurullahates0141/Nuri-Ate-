@@ -158,39 +158,18 @@
 
         <section id="panel-sabitleme" class="panel" data-testid="panel-sabitleme">
           <p class="lead">Bir öğretmeni bir nöbet yerine ve/veya bir hafta gününe sabitleyin. Çizelge oluşturulurken bu kurallar uygulanır.</p>
-          <div class="subtabs" role="tablist">
-            <button type="button" class="subtab active" data-subtab="yer" data-testid="subtab-yer">Yer</button>
-            <button type="button" class="subtab" data-subtab="gun" data-testid="subtab-gun">Gün</button>
-          </div>
-
-          <div id="sub-yer" class="subpanel active" data-testid="sub-yer">
-            <div class="table-wrap">
-              <table id="placePinTable" data-testid="place-pin-table">
-                <thead>
-                  <tr>
-                    <th>Öğretmen</th>
-                    <th>Branş</th>
-                    <th>Sabit yer</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div id="sub-gun" class="subpanel" data-testid="sub-gun">
-            <div class="table-wrap">
-              <table id="dayPinTable" data-testid="day-pin-table">
-                <thead>
-                  <tr>
-                    <th>Öğretmen</th>
-                    <th>Branş</th>
-                    <th>Sabit gün</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
+          <div class="table-wrap">
+            <table id="pinTable" data-testid="pin-table">
+              <thead>
+                <tr>
+                  <th>Öğretmen</th>
+                  <th>Branş</th>
+                  <th>Sabit yer</th>
+                  <th>Sabit gün</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
           </div>
         </section>
 

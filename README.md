@@ -54,7 +54,7 @@ npm run dist:win:portable
 
 1. **Nöbet çizelgesi** — haftalık sayfa düzeni: ana tablo, ÇIKIŞ tablosu, görev talimatnamesi, müdür adı. İlk nöbet haftası takvimden seçilir. Oluşturulan nöbetler çizelge alanında tarih aralığı olarak listelenir; örneğin **4 Ocak 2027 – 8 Ocak 2027**. Bir aralığa tıklanınca o haftanın çizelgesi açılır. Çizelge oluştuktan sonra **Sonraki hafta** veya **Yeni hafta**, sonraki haftayı idareci sırası, anasınıfı kayması, çıkış yakınlığı, sabitleme ve çift nöbet kurallarıyla doldurur. Oluşturulan çizelge **Sil** ile silinir. İlk örnek hafta ana çizelgedir: her öğretmenin olağan ana nöbet günü sabit kalır, nöbet yeri kurallara göre değişir. Yalnızca örnek haftadaki kırmızı hücreler çift nöbet yeridir. Bu yerler kayar ve kullanıcı doldurana kadar boş kalır. Excel indir gerçek `.xlsx` çalışma kitabı verir. PDF indir ve Yazdır yatay tek sayfaya sığdırır.
 2. **Öğretmenler** — ekleme, düzenleme, silme, Hariç işareti, Ortaokul işareti
-3. **Sabitleme** — Yer ve Gün alt sekmeleri
+3. **Sabitleme** — her öğretmen satırında Sabit yer ve Sabit gün
 4. **Çift nöbet** — aynı haftada birden fazla nöbet tutanlar
 5. **Ayarlar** — okul adı, müdür imzası, dört görev notu, yerler, öğretmen işaretleri, sabitleme, senkron ve yedek
 
