@@ -120,12 +120,12 @@
     const previous = (state.weeks || {})[previousWeekStart(weekStart)];
     const currentStored = (state.weeks || {})[weekStart];
     if (reference) {
-      if (previous && previous.ciftPlaces && Object.keys(previous.ciftPlaces).length) {
-        ciftCells = advanceCiftPlaces(previous.ciftPlaces);
+      if (reference.ciftPlaces && Object.keys(reference.ciftPlaces).length) {
+        ciftCells = copyCiftPlaces(reference.ciftPlaces);
       } else if (currentStored && currentStored.ciftPlaces && Object.keys(currentStored.ciftPlaces).length) {
-        ciftCells = currentStored.ciftPlaces;
-      } else if (reference.ciftPlaces && Object.keys(reference.ciftPlaces).length) {
-        ciftCells = advanceCiftPlaces(reference.ciftPlaces);
+        ciftCells = copyCiftPlaces(currentStored.ciftPlaces);
+      } else if (previous && previous.ciftPlaces && Object.keys(previous.ciftPlaces).length) {
+        ciftCells = copyCiftPlaces(previous.ciftPlaces);
       }
     }
     if (reference) {
@@ -713,16 +713,10 @@
     return !Model.isCiftExemptPlaceId(state, placeId);
   }
 
-  function advanceCiftPlaces(ciftPlaces) {
+  function copyCiftPlaces(ciftPlaces) {
     const next = {};
     Object.keys(ciftPlaces || {}).forEach(function (key) {
-      const split = String(key).indexOf(":");
-      if (split < 0) return;
-      const weekday = Number(String(key).slice(0, split));
-      const placeId = String(key).slice(split + 1);
-      if (!weekday || !placeId) return;
-      const advanced = weekday === 5 ? 1 : weekday + 1;
-      next[advanced + ":" + placeId] = true;
+      if (ciftPlaces[key]) next[key] = true;
     });
     return next;
   }
@@ -950,7 +944,7 @@
     ciftNumberAt: ciftNumberAt,
     eligibleForPlace: eligibleForPlace,
     refreshCikis: refreshCikis,
-    advanceCiftPlaces: advanceCiftPlaces,
+    copyCiftPlaces: copyCiftPlaces,
     clearCiftAssignments: clearCiftAssignments,
     placeDistance: placeDistance,
   };

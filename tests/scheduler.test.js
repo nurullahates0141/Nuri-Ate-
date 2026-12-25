@@ -372,29 +372,29 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(report.visible.some((row) => row.teacher.name === "ESMANUR ÇALIŞKAN"), false);
   });
 
-  it("yeni haftada çift nöbet yerlerini bir gün ilerletir ve boş bırakır", () => {
+  it("yeni haftada çift nöbet yerlerini örnek haftadaki günlerde boş bırakır", () => {
     const state = Model.sampleState();
-    const advanced = Scheduler.advanceCiftPlaces(state.weeks["2026-12-21"].ciftPlaces);
-    assert.deepEqual(Object.keys(advanced).sort(), [
-      "1:yer_bahce_kapi",
-      "1:yer_cikis_bahce_kapi",
-      "3:yer_bahce_ust",
-      "3:yer_cikis_bahce_kapi",
-      "5:yer_cikis_kat_2",
-      "5:yer_kat_zemin",
+    const samplePlaces = Scheduler.copyCiftPlaces(state.weeks["2026-12-21"].ciftPlaces);
+    assert.deepEqual(Object.keys(samplePlaces).sort(), [
+      "2:yer_bahce_ust",
+      "2:yer_cikis_bahce_kapi",
+      "4:yer_cikis_kat_2",
+      "4:yer_kat_zemin",
+      "5:yer_bahce_kapi",
+      "5:yer_cikis_bahce_kapi",
     ]);
     const generated = Scheduler.generateWeek(state, "2026-12-28");
     state.weeks["2026-12-28"] = {
       weekStart: "2026-12-28",
       assignments: generated.assignments,
       warnings: generated.warnings,
-      ciftPlaces: advanced,
+      ciftPlaces: samplePlaces,
       keepSampleExits: false,
     };
     Scheduler.clearCiftAssignments(state.weeks["2026-12-28"]);
     Scheduler.refreshCikis(state, "2026-12-28");
     Scheduler.clearCiftAssignments(state.weeks["2026-12-28"]);
-    Object.keys(advanced).forEach((key) => {
+    Object.keys(samplePlaces).forEach((key) => {
       const weekday = Number(key.split(":")[0]);
       const placeId = key.split(":")[1];
       const assignment = state.weeks["2026-12-28"].assignments.find((item) => item.weekday === weekday && item.placeId === placeId);
@@ -402,14 +402,21 @@ describe("nöbet çizelgesi üretici", () => {
       assert.equal(Scheduler.isCiftCell(state.weeks["2026-12-28"], weekday, placeId, state), true);
     });
     assert.equal(state.weeks["2026-12-28"].assignments.length, 44);
-    [[2, "yer_kat_zemin"], [2, "yer_cikis_kat_2"], [4, "yer_kat_1"], [4, "yer_cikis_kat_2"]].forEach((cell) => {
-      assert.equal(state.weeks["2026-12-28"].assignments.some((item) => item.weekday === cell[0] && item.placeId === cell[1]), true);
-    });
     assert.equal(state.weeks["2026-12-21"].assignments.length, 50);
-    const again = Scheduler.advanceCiftPlaces(advanced);
-    assert.equal(again["2:yer_bahce_kapi"], true);
-    assert.equal(again["4:yer_bahce_ust"], true);
-    assert.equal(again["1:yer_kat_zemin"], true);
+    const later = Scheduler.generateWeek(state, "2027-01-04");
+    state.weeks["2027-01-04"] = {
+      weekStart: "2027-01-04",
+      assignments: later.assignments,
+      warnings: later.warnings,
+      ciftPlaces: samplePlaces,
+      keepSampleExits: false,
+    };
+    Scheduler.clearCiftAssignments(state.weeks["2027-01-04"]);
+    Object.keys(samplePlaces).forEach((key) => {
+      const weekday = Number(key.split(":")[0]);
+      const placeId = key.split(":")[1];
+      assert.equal(state.weeks["2027-01-04"].assignments.some((item) => item.weekday === weekday && item.placeId === placeId), false);
+    });
   });
 
   it("örnek haftadaki günü sabit tutar ve nöbet yerini değiştirir", () => {
@@ -437,7 +444,7 @@ describe("nöbet çizelgesi üretici", () => {
     const omerNext = generated.assignments.find((item) => item.teacherId === omer.id && mainPlaces.includes(item.placeId));
     assert.equal(omerNext.weekday, 1);
     assert.equal(omerNext.placeId, "yer_bahce_ust");
-    Object.keys(Scheduler.advanceCiftPlaces(sample.ciftPlaces)).forEach((key) => {
+    Object.keys(sample.ciftPlaces).forEach((key) => {
       const weekday = Number(key.split(":")[0]);
       const placeId = key.split(":")[1];
       assert.equal(generated.assignments.some((item) => item.weekday === weekday && item.placeId === placeId), false);

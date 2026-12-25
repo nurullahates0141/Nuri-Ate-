@@ -727,12 +727,17 @@
       return false;
     }
     const result = Scheduler.generateWeek(state, state.currentWeekStart);
+    const sampleWeek = state.weeks["2026-12-21"];
     const previousStart = Model.isoDate(Model.addDays(Model.mondayOf(state.currentWeekStart), -7));
     const previous = state.weeks[previousStart];
-    const advanced = previous && previous.ciftPlaces ? Scheduler.advanceCiftPlaces(previous.ciftPlaces) : {};
+    const sourcePlaces =
+      (sampleWeek && sampleWeek.ciftPlaces && Object.keys(sampleWeek.ciftPlaces).length && sampleWeek.ciftPlaces) ||
+      (previous && previous.ciftPlaces) ||
+      week.ciftPlaces ||
+      {};
     week.assignments = result.assignments;
     week.warnings = result.warnings || [];
-    week.ciftPlaces = Object.keys(advanced).length ? advanced : week.ciftPlaces || {};
+    week.ciftPlaces = Scheduler.copyCiftPlaces(sourcePlaces);
     Scheduler.clearCiftAssignments(week);
     week.keepSampleExits = false;
     Scheduler.refreshCikis(state, state.currentWeekStart);
