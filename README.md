@@ -50,16 +50,20 @@ npm run pack:win
 
 ## Ana sekmeler
 
-1. **Nöbet çizelgesi** — haftalık sayfa düzeni: ana tablo, ÇIKIŞ tablosu, görev talimatnamesi, müdür adı
-2. **Öğretmenler** — ekleme, düzenleme, silme, Hariç işareti
+1. **Nöbet çizelgesi** — haftalık sayfa düzeni: ana tablo, ÇIKIŞ tablosu, görev talimatnamesi, müdür adı. İlk nöbet haftası takvimden seçilir. Çizelge oluştuktan sonra son çizelgenin üstündeki **Yeni hafta** düğmesi, son oluşturulan haftadan sonraki haftayı idareci sırası, anasınıfı kayması, çıkış yakınlığı, sabitleme ve çift nöbet kurallarıyla kurar.
+2. **Öğretmenler** — ekleme, düzenleme, silme, Hariç işareti, Ortaokul işareti
 3. **Sabitleme** — Yer ve Gün alt sekmeleri
 4. **Çift nöbet** — aynı haftada birden fazla nöbet tutanlar
 
 NÖBETÇİ İDARECİ satırında Fatma Koç ve Nurullah Ateş gün gün yer değiştirir. Bir hafta Fatma ile başladıysa sonraki hafta Nurullah ile başlar; bu sıra her hafta devam eder.
 
+ANASINIFI SABAH her hafta örnek çizelgedeki gibi kalır. ANASINIFI ÖĞLEN her hafta bir gün sağa kayar; Cuma öğretmeni sonraki haftanın Pazartesi gününe geçer.
+
+ÇIKIŞ nöbetine yalnızca Öğretmenler sekmesinde Ortaokul işaretli öğretmenler yazılır. Her gün ÇIKIŞ BAHÇE KAPI, o gün ana tabloda BAHÇE KAPI yerine en yakın yerde nöbet tutan ortaokul öğretmenine; ÇIKIŞ KAT 2 ise KAT 2 yerine en yakın yerde nöbet tutan ortaokul öğretmenine verilir. Yakınlık, ana tablodaki yer sırasına göredir.
+
 Çizelge hücreleri, Hariç olmayan havuz adlarından seçilir. Bir hücreye sağ tıklayınca hücre çift nöbet yeri olur, yeşil dolar ve o günkü öğretmen adı kırmızı yazılır. Çift nöbet hücresinde adın yanında 1., 2., 3. sıra görünür. Çift nöbet sekmesi tarihi ve yeri kendiliğinden kaydeder; bir tur bitmeden o turu tamamlayanlar listede yer almaz. Müdür adı sayfanın sağ altından değiştirilir.
 
-Varsayılan yerler:
+Varsayılan yerler birbirinden ayrıdır. NÖBETÇİ İDARECİ, ANASINIFI SABAH ve ANASINIFI ÖĞLEN kendi nöbet yerleridir; BAHÇE KAPI, BAHÇE ÜST, KAT ZEMİN, KAT 1, KAT 2 ve ÇIKIŞ yerlerinden de ayrıdır. Sabitleme, çizelge hücreleri ve çift nöbet kaydı bu yer kimliklerini ayrı kullanır.
 
 - Ana tablo: NÖBETÇİ İDARECİ, ANASINIFI SABAH, ANASINIFI ÖĞLEN, BAHÇE KAPI, BAHÇE ÜST, KAT ZEMİN, KAT 1, KAT 2
 - ÇIKIŞ: BAHÇE KAPI, KAT 2

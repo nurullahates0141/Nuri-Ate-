@@ -20,8 +20,8 @@
 
   const SCHOOL_PLACES = [
     { id: "yer_idareci", name: "NÖBETÇİ İDARECİ", order: 0, section: "main", tone: "gray", role: "idareci" },
-    { id: "yer_ana_sabah", name: "ANASINIFI SABAH", order: 1, section: "main", tone: "gray", role: "anasinifi" },
-    { id: "yer_ana_oglen", name: "ANASINIFI ÖĞLEN", order: 2, section: "main", tone: "gray", role: "anasinifi" },
+    { id: "yer_ana_sabah", name: "ANASINIFI SABAH", order: 1, section: "main", tone: "gray", role: "anasinifi_sabah" },
+    { id: "yer_ana_oglen", name: "ANASINIFI ÖĞLEN", order: 2, section: "main", tone: "gray", role: "anasinifi_oglen" },
     { id: "yer_bahce_kapi", name: "BAHÇE KAPI", order: 3, section: "main", tone: "yellow", role: "ogretmen" },
     { id: "yer_bahce_ust", name: "BAHÇE ÜST", order: 4, section: "main", tone: "yellow", role: "ogretmen" },
     { id: "yer_kat_zemin", name: "KAT ZEMİN", order: 5, section: "main", tone: "yellow", role: "ogretmen" },
@@ -164,15 +164,44 @@
     return names === "Bahçe|Giriş|Koridor|Kantin";
   }
 
+  function inferGroup(name, group) {
+    const upper = String(name || "").toLocaleUpperCase("tr");
+    if (group === "anasinifi_sabah" || group === "anasinifi_oglen" || group === "idareci" || group === "ogretmen") {
+      return group;
+    }
+    if (["ESMANUR ÇALIŞKAN", "VİLDAN KILIÇ", "ZEYNEP B. EMREM"].indexOf(upper) >= 0) return "anasinifi_sabah";
+    if (["ESANUR EMREM", "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT"].indexOf(upper) >= 0) return "anasinifi_oglen";
+    if (group === "anasinifi") return "anasinifi_sabah";
+    return group || "ogretmen";
+  }
+
   function normalizeTeacher(t) {
+    const name = String(t.name || "").trim();
     return {
       id: t.id || uid("ogr"),
-      name: String(t.name || "").trim(),
+      name: name,
       branch: String(t.branch || "").trim(),
       active: t.active !== false,
       excluded: Boolean(t.excluded),
-      group: t.group || "ogretmen",
+      group: inferGroup(name, t.group),
+      ortaokul: t.ortaokul === true || t.ortaokul === false ? Boolean(t.ortaokul) : inferOrtaokul(name),
     };
+  }
+
+  const SAMPLE_ORTAOKUL = [
+    "SEMİH TEMEL",
+    "HABİBE BAKAN",
+    "TOLGA UÇAR",
+    "TUĞBA GÜNEŞ",
+    "TUĞBA SAY",
+    "ELİF HOROZ",
+    "KÜBRA ÇETİN",
+    "TARIK B. ÇALIKOĞLU",
+    "FATMA A. YAYLA",
+  ];
+
+  function inferOrtaokul(name) {
+    return SAMPLE_ORTAOKUL.indexOf(String(name || "").toLocaleUpperCase("tr")) >= 0;
   }
 
   function normalizePlace(p, index) {
@@ -183,7 +212,15 @@
       order: Number.isFinite(p.order) ? p.order : index,
       section: p.section || fallback.section || "main",
       tone: p.tone || fallback.tone || (index < 3 ? "gray" : "yellow"),
-      role: p.role || fallback.role || "ogretmen",
+      role: p.id === "yer_idareci"
+        ? "idareci"
+        : p.id === "yer_ana_sabah"
+          ? "anasinifi_sabah"
+          : p.id === "yer_ana_oglen"
+            ? "anasinifi_oglen"
+            : p.role === "anasinifi"
+              ? (fallback.role || "anasinifi_sabah")
+              : (p.role || fallback.role || "ogretmen"),
     };
   }
 
@@ -256,6 +293,11 @@
     return weekday + ":" + placeId;
   }
 
+  function placeLabel(place) {
+    if (!place) return "?";
+    return (place.section === "cikis" ? "ÇIKIŞ · " : "") + place.name;
+  }
+
   function weekdayName(id) {
     const found = WEEKDAYS.find(function (d) { return d.id === Number(id); });
     return found ? found.name : "";
@@ -291,12 +333,12 @@
     const roster = [
       ["FATMA KOÇ", "idareci"],
       ["NURULLAH ATEŞ", "idareci"],
-      ["ESMANUR ÇALIŞKAN", "anasinifi"],
-      ["VİLDAN KILIÇ", "anasinifi"],
-      ["ZEYNEP B. EMREM", "anasinifi"],
-      ["ESANUR EMREM", "anasinifi"],
-      ["ZEYNEP E. SEVİMLİ", "anasinifi"],
-      ["AYŞENUR Y. TURGUT", "anasinifi"],
+      ["ESMANUR ÇALIŞKAN", "anasinifi_sabah"],
+      ["VİLDAN KILIÇ", "anasinifi_sabah"],
+      ["ZEYNEP B. EMREM", "anasinifi_sabah"],
+      ["ESANUR EMREM", "anasinifi_oglen"],
+      ["ZEYNEP E. SEVİMLİ", "anasinifi_oglen"],
+      ["AYŞENUR Y. TURGUT", "anasinifi_oglen"],
       ["ÖMER TAN", "ogretmen"],
       ["SİBEL YILDIZ", "ogretmen"],
       ["BÜŞRA ÇELTİK", "ogretmen"],
@@ -325,10 +367,11 @@
       return {
         id: "ogr_" + slugName(pair[0]),
         name: pair[0],
-        branch: pair[1] === "idareci" ? "İdare" : pair[1] === "anasinifi" ? "Anasınıfı" : "",
+        branch: pair[1] === "idareci" ? "İdare" : pair[1] === "anasinifi_sabah" ? "Anasınıfı Sabah" : pair[1] === "anasinifi_oglen" ? "Anasınıfı Öğlen" : "",
         active: true,
         excluded: false,
         group: pair[1],
+        ortaokul: inferOrtaokul(pair[0]),
       };
     });
 
@@ -400,6 +443,7 @@
     teacherById: teacherById,
     placeById: placeById,
     weekdayName: weekdayName,
+    placeLabel: placeLabel,
     dateForWeekday: dateForWeekday,
     cellKey: cellKey,
     poolTeachers: poolTeachers,
@@ -407,5 +451,6 @@
     sampleState: sampleState,
     publicSyncPayload: publicSyncPayload,
     defaultPlaces: defaultPlaces,
+    inferOrtaokul: inferOrtaokul,
   };
 });

@@ -39,6 +39,25 @@
     return state.weeks[key];
   }
 
+  function weekIsCreated(week) {
+    return Boolean(week && ((week.assignments && week.assignments.length) || week.generatedAt));
+  }
+
+  function createdWeekStarts() {
+    return Object.keys(state.weeks || {})
+      .filter((key) => weekIsCreated(state.weeks[key]))
+      .sort();
+  }
+
+  function lastCreatedWeekStart() {
+    const keys = createdWeekStarts();
+    return keys.length ? keys[keys.length - 1] : null;
+  }
+
+  function setWeekStart(iso) {
+    state.currentWeekStart = Model.isoDate(Model.mondayOf(iso));
+  }
+
   function setTab(name) {
     document.querySelectorAll(".tab").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === name);
@@ -56,18 +75,20 @@
     $("sub-gun").classList.toggle("active", name === "gun");
   }
 
-  function teacherOptions(selectedId) {
+  function teacherOptions(selectedId, place) {
     const opts = ['<option value="">—</option>'];
-    Model.poolTeachers(state)
+    const pool = Model.poolTeachers(state);
+    pool
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name, "tr"))
+      .filter((t) => !place || Scheduler.eligibleForPlace(t, place, pool) || t.id === selectedId)
       .forEach((t) => {
         opts.push(
           '<option value="' + t.id + '"' + (t.id === selectedId ? " selected" : "") + ">" + escapeHtml(t.name) + "</option>"
         );
       });
     const selected = Model.teacherById(state, selectedId);
-    if (selected && (selected.excluded || !selected.active)) {
+    if (selected && (selected.excluded || !selected.active) && !opts.some((html) => html.indexOf('value="' + selected.id + '"') >= 0)) {
       opts.push('<option value="' + selected.id + '" selected>' + escapeHtml(selected.name) + "</option>");
     }
     return opts.join("");
@@ -83,7 +104,8 @@
 
   function groupLabel(group) {
     if (group === "idareci") return "İdareci";
-    if (group === "anasinifi") return "Anasınıfı";
+    if (group === "anasinifi_sabah" || group === "anasinifi") return "Anasınıfı Sabah";
+    if (group === "anasinifi_oglen") return "Anasınıfı Öğlen";
     return "Öğretmen";
   }
 
@@ -142,7 +164,7 @@
       '" data-place="' +
       place.id +
       '">' +
-      teacherOptions(selected) +
+      teacherOptions(selected, place) +
       "</select>" +
       (cift && teacher ? '<span class="cift-no" data-testid="cift-no-' + day.id + "-" + place.id + '">' + ciftNumber + ".</span>" : "") +
       "</td>"
@@ -171,6 +193,20 @@
 
   function renderSchedule() {
     $("weekLabel").textContent = Model.weekLabel(state.currentWeekStart);
+    const lastCreated = lastCreatedWeekStart();
+    const firstWrap = $("firstWeekWrap");
+    const dateInput = $("firstWeekDate");
+    if (createdWeekStarts().length > 1) {
+      firstWrap.classList.add("hidden");
+    } else {
+      firstWrap.classList.remove("hidden");
+      if (document.activeElement !== dateInput) {
+        dateInput.value = createdWeekStarts()[0] || state.currentWeekStart;
+      }
+    }
+    const newWeekBar = $("newWeekBar");
+    if (lastCreated && state.currentWeekStart === lastCreated) newWeekBar.classList.remove("hidden");
+    else newWeekBar.classList.add("hidden");
     const week = currentWeek();
     const map = Scheduler.assignmentMap(week);
     const mainPlaces = Model.placesBySection(state, "main");
@@ -213,13 +249,11 @@
       .slice()
       .sort((a, b) => a.order - b.order)
       .map((place) => {
-        const tag = place.section === "cikis" ? "ÇIKIŞ · " : "";
         return (
           '<li class="chip" data-place-id="' +
           place.id +
           '"><span>' +
-          tag +
-          escapeHtml(place.name) +
+          escapeHtml(Model.placeLabel(place)) +
           '</span><button type="button" class="btn ghost small" data-rename-place="' +
           place.id +
           '">Ad</button><button type="button" class="btn ghost small" data-delete-place="' +
@@ -238,7 +272,7 @@
       .sort((a, b) => a.name.localeCompare(b.name, "tr"));
     const tbody = $("teacherTable").querySelector("tbody");
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="empty">Henüz öğretmen yok.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" class="empty">Henüz öğretmen yok.</td></tr>';
       return;
     }
     tbody.innerHTML = rows
@@ -253,6 +287,13 @@
           escapeHtml(t.branch || "—") +
           "</td><td>" +
           groupLabel(t.group) +
+          '</td><td><label class="check"><input type="checkbox" data-testid="ortaokul-' +
+          t.id +
+          '" data-ortaokul="' +
+          t.id +
+          '"' +
+          (t.ortaokul ? " checked" : "") +
+          " /> Ortaokul</label>" +
           "</td><td>" +
           status +
           '</td><td><button type="button" class="btn ghost small" data-edit-teacher="' +
@@ -282,7 +323,7 @@
           '<option value="">Sabit değil</option>' +
           places
             .map((p) => {
-              const label = (p.section === "cikis" ? "ÇIKIŞ · " : "") + p.name;
+              const label = Model.placeLabel(p);
               return (
                 '<option value="' +
                 p.id +
@@ -403,6 +444,7 @@
     $("teacherName").value = "";
     $("teacherBranch").value = "";
     $("teacherGroup").value = "ogretmen";
+    $("teacherOrtaokul").checked = false;
     $("teacherActive").checked = true;
     $("teacherExcluded").checked = false;
   }
@@ -422,12 +464,13 @@
     toast("Örnek çizelge yüklendi.");
   }
 
-  async function generate() {
+  async function generate(weekStart) {
     if (!Model.poolTeachers(state).length) {
       toast("Önce havuza öğretmen ekleyin.");
       setTab("ogretmenler");
       return;
     }
+    if (weekStart) setWeekStart(weekStart);
     const result = Scheduler.generateWeek(state, state.currentWeekStart);
     const week = currentWeek();
     const keptCift = week.ciftPlaces || {};
@@ -437,6 +480,17 @@
     week.generatedAt = new Date().toISOString();
     persist();
     toast("Çizelge oluşturuldu.");
+  }
+
+  async function createNextWeek() {
+    const last = lastCreatedWeekStart();
+    if (!last) {
+      toast("Önce ilk nöbet haftasını seçip çizelgeyi oluşturun.");
+      return;
+    }
+    const next = Model.isoDate(Model.addDays(Model.mondayOf(last), 7));
+    await generate(next);
+    toast("Yeni hafta oluşturuldu.");
   }
 
   async function pullRemote(force) {
@@ -514,6 +568,10 @@
       if (!select) return;
       const week = currentWeek();
       Scheduler.setAssignment(week, Number(select.dataset.weekday), select.dataset.place, select.value);
+      const place = Model.placeById(state, select.dataset.place);
+      if (place && place.section !== "cikis") {
+        Scheduler.refreshCikis(state, state.currentWeekStart, Number(select.dataset.weekday));
+      }
       week.warnings = Scheduler.pinViolations(state, state.currentWeekStart);
       persist();
     });
@@ -537,22 +595,39 @@
     });
 
     $("btnPrevWeek").addEventListener("click", () => {
-      state.currentWeekStart = Model.isoDate(Model.addDays(Model.mondayOf(state.currentWeekStart), -7));
+      setWeekStart(Model.addDays(Model.mondayOf(state.currentWeekStart), -7));
       persist();
     });
     $("btnNextWeek").addEventListener("click", () => {
-      state.currentWeekStart = Model.isoDate(Model.addDays(Model.mondayOf(state.currentWeekStart), 7));
+      setWeekStart(Model.addDays(Model.mondayOf(state.currentWeekStart), 7));
       persist();
     });
     $("btnThisWeek").addEventListener("click", () => {
-      state.currentWeekStart = Model.isoDate(Model.mondayOf(new Date()));
+      setWeekStart(new Date());
       persist();
+    });
+    $("firstWeekDate").addEventListener("change", () => {
+      if (createdWeekStarts().length > 1) return;
+      const value = $("firstWeekDate").value;
+      if (!value) return;
+      const previousFirst = createdWeekStarts()[0];
+      setWeekStart(value);
+      if (previousFirst && previousFirst !== state.currentWeekStart && state.weeks[previousFirst]) {
+        const moved = state.weeks[previousFirst];
+        delete state.weeks[previousFirst];
+        moved.weekStart = state.currentWeekStart;
+        state.weeks[state.currentWeekStart] = moved;
+      }
+      persist();
+    });
+    $("btnNewWeek").addEventListener("click", () => {
+      createNextWeek();
     });
     $("btnSampleWeek").addEventListener("click", () => {
       if (!window.confirm("Örnek 21-25 Aralık 2026 çizelgesi yüklensin mi?")) return;
       loadSample();
     });
-    $("btnGenerate").addEventListener("click", generate);
+    $("btnGenerate").addEventListener("click", () => generate());
     $("btnPrint").addEventListener("click", () => window.print());
 
     bindSheetEvents($("scheduleTable"));
@@ -627,6 +702,7 @@
           teacher.name = name;
           teacher.branch = $("teacherBranch").value.trim();
           teacher.group = $("teacherGroup").value;
+          teacher.ortaokul = $("teacherOrtaokul").checked;
           teacher.active = $("teacherActive").checked;
           teacher.excluded = $("teacherExcluded").checked;
         }
@@ -637,6 +713,7 @@
           name: name,
           branch: $("teacherBranch").value.trim(),
           group: $("teacherGroup").value,
+          ortaokul: $("teacherOrtaokul").checked,
           active: $("teacherActive").checked,
           excluded: $("teacherExcluded").checked,
         });
@@ -653,6 +730,18 @@
       loadSample();
     });
 
+    $("teacherTable").addEventListener("change", (event) => {
+      const box = event.target.closest("input[data-ortaokul]");
+      if (!box) return;
+      const teacher = Model.teacherById(state, box.dataset.ortaokul);
+      if (!teacher) return;
+      teacher.ortaokul = box.checked;
+      if (state.weeks[state.currentWeekStart]) {
+        Scheduler.refreshCikis(state, state.currentWeekStart);
+      }
+      persist();
+    });
+
     $("teacherTable").addEventListener("click", (event) => {
       const editId = event.target.getAttribute("data-edit-teacher");
       const deleteId = event.target.getAttribute("data-delete-teacher");
@@ -664,6 +753,7 @@
         $("teacherName").value = teacher.name;
         $("teacherBranch").value = teacher.branch;
         $("teacherGroup").value = teacher.group || "ogretmen";
+        $("teacherOrtaokul").checked = Boolean(teacher.ortaokul);
         $("teacherActive").checked = teacher.active;
         $("teacherExcluded").checked = Boolean(teacher.excluded);
       }

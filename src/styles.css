@@ -55,6 +55,14 @@ button { cursor: pointer; }
 }
 .toolbar { justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
 .week-nav { flex-wrap: wrap; }
+.date-pick { flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+.date-pick input { min-width: 150px; }
+.new-week-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 10px 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+}
+.new-week-bar.hidden, .date-pick.hidden { display: none; }
 .muted { color: var(--muted); margin: 4px 0 0; font-size: 13px; }
 .lead { color: var(--muted); }
 

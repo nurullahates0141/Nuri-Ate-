@@ -38,6 +38,9 @@
                 <strong id="weekLabel">Hafta</strong>
                 <p class="muted" id="weekHint">Pazartesi–Cuma</p>
               </div>
+              <label class="date-pick" id="firstWeekWrap">İlk nöbet haftası
+                <input type="date" id="firstWeekDate" data-testid="first-week-date" />
+              </label>
               <button type="button" class="btn ghost" id="btnNextWeek" data-testid="btn-next-week">Sonraki hafta</button>
               <button type="button" class="btn ghost" id="btnThisWeek">Bu hafta</button>
               <button type="button" class="btn ghost" id="btnSampleWeek" data-testid="btn-sample-week">Örnek haftayı yükle</button>
@@ -49,6 +52,11 @@
           </div>
 
           <div id="scheduleWarnings" class="notice hidden no-print" data-testid="schedule-warnings"></div>
+
+          <div id="newWeekBar" class="new-week-bar no-print hidden" data-testid="new-week-bar">
+            <button type="button" class="btn" id="btnNewWeek" data-testid="btn-new-week">Yeni hafta</button>
+            <p class="muted">Son oluşturulan haftadan sonraki haftayı döngü kurallarıyla kurar.</p>
+          </div>
 
           <article class="sheet" id="rosterSheet" data-testid="roster-sheet">
             <div class="watermark" aria-hidden="true">Sayfa 1</div>
@@ -100,9 +108,14 @@
               <label>Görev grubu
                 <select id="teacherGroup" data-testid="teacher-group">
                   <option value="ogretmen">Öğretmen</option>
-                  <option value="idareci">İdareci</option>
-                  <option value="anasinifi">Anasınıfı</option>
+                  <option value="idareci">Nöbetçi İdareci</option>
+                  <option value="anasinifi_sabah">Anasınıfı Sabah</option>
+                  <option value="anasinifi_oglen">Anasınıfı Öğlen</option>
                 </select>
+              </label>
+              <label class="check">
+                <input id="teacherOrtaokul" data-testid="teacher-ortaokul" type="checkbox" />
+                Ortaokul öğretmeni (ÇIKIŞ nöbeti)
               </label>
               <label class="check">
                 <input id="teacherActive" type="checkbox" checked />
@@ -130,6 +143,7 @@
                       <th>Ad soyad</th>
                       <th>Branş</th>
                       <th>Grup</th>
+                      <th>Ortaokul</th>
                       <th>Durum</th>
                       <th></th>
                     </tr>

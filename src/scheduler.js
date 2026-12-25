@@ -23,11 +23,18 @@
     if (!teacher.active || teacher.excluded) return false;
     const list = pool || [];
     const hasAdmin = list.some(function (t) { return t.group === "idareci"; });
-    const hasKinder = list.some(function (t) { return t.group === "anasinifi"; });
-    if (place.role === "idareci") return hasAdmin ? teacher.group === "idareci" : true;
-    if (place.role === "anasinifi") return hasKinder ? teacher.group === "anasinifi" : teacher.group !== "idareci";
-    if (place.section === "cikis") return teacher.group === "ogretmen" || (!hasAdmin && !hasKinder);
-    return teacher.group === "ogretmen" || (!hasAdmin && !hasKinder);
+    const hasSabah = list.some(function (t) { return t.group === "anasinifi_sabah" || t.group === "anasinifi"; });
+    const hasOglen = list.some(function (t) { return t.group === "anasinifi_oglen" || t.group === "anasinifi"; });
+    const special = hasAdmin || hasSabah || hasOglen;
+    if (place.role === "idareci" || place.id === "yer_idareci") return hasAdmin ? teacher.group === "idareci" : true;
+    if (place.role === "anasinifi_sabah" || place.id === "yer_ana_sabah") {
+      return hasSabah ? teacher.group === "anasinifi_sabah" || teacher.group === "anasinifi" : teacher.group !== "idareci";
+    }
+    if (place.role === "anasinifi_oglen" || place.id === "yer_ana_oglen") {
+      return hasOglen ? teacher.group === "anasinifi_oglen" || teacher.group === "anasinifi" : teacher.group !== "idareci";
+    }
+    if (place.section === "cikis") return Boolean(teacher.ortaokul);
+    return teacher.group === "ogretmen" || !special;
   }
 
   function normalizeAdminName(name) {
@@ -87,8 +94,9 @@
       if (place.section === "cikis" && teacherDays[teacher.id] && teacherDays[teacher.id]["cikis-" + weekday]) return false;
       const pinPlace = state.placePins[teacher.id];
       if (pinPlace && pinPlace !== place.id) {
-        const pinned = Model.placeById(state, pinPlace);
-        if (!pinned || pinned.section === place.section) return false;
+        const pinned = placeByPin(pinPlace);
+        const mainPinAllowsCikis = place.section === "cikis" && pinned && pinned.section !== "cikis";
+        if (!mainPinAllowsCikis) return false;
       }
       if (!eligibleForPlace(teacher, place, teachers)) return false;
       return true;
@@ -101,6 +109,59 @@
       else teacherDays[teacher.id][weekday] = true;
       weekCount[teacher.id] = (weekCount[teacher.id] || 0) + 1;
       assignments.push({ weekday: weekday, placeId: place.id, teacherId: teacher.id, red: false });
+    }
+
+    function unassign(weekday, place) {
+      const teacherId = cell[key(weekday, place.id)];
+      if (!teacherId) return null;
+      delete cell[key(weekday, place.id)];
+      if (teacherDays[teacherId]) {
+        if (place.section === "cikis") delete teacherDays[teacherId]["cikis-" + weekday];
+        else delete teacherDays[teacherId][weekday];
+      }
+      weekCount[teacherId] = Math.max(0, (weekCount[teacherId] || 1) - 1);
+      for (let i = assignments.length - 1; i >= 0; i -= 1) {
+        if (assignments[i].weekday === weekday && assignments[i].placeId === place.id) {
+          assignments.splice(i, 1);
+          break;
+        }
+      }
+      return teachers.find(function (t) { return t.id === teacherId; }) || null;
+    }
+
+    function ensureOrtaokulCoverage() {
+      const ortaokul = teachers.filter(function (t) { return t.ortaokul && t.active && !t.excluded; });
+      const need = Math.min(2, ortaokul.length);
+      if (!need) return;
+      WEEKDAYS.forEach(function (day) {
+        let guard = 0;
+        while (guard < 12) {
+          guard += 1;
+          const present = ortaokul.filter(function (t) { return assignedOnDay(t.id, day.id); });
+          if (present.length >= need) break;
+          const candidate = ortaokul
+            .filter(function (t) { return !assignedOnDay(t.id, day.id); })
+            .sort(function (a, b) {
+              return (weekCount[a.id] || 0) - (weekCount[b.id] || 0) || a.name.localeCompare(b.name, "tr");
+            })[0];
+          if (!candidate) break;
+          const slot = places.find(function (place) {
+            if ((place.section || "main") !== "main") return false;
+            if (place.role === "idareci" || place.role === "anasinifi_sabah" || place.role === "anasinifi_oglen") return false;
+            const occupantId = cell[key(day.id, place.id)];
+            if (!occupantId) return canPlace(candidate, day.id, place);
+            const occupant = teachers.find(function (t) { return t.id === occupantId; });
+            if (!occupant || occupant.ortaokul) return false;
+            if (state.placePins[occupant.id] === place.id || Number(state.dayPins[occupant.id] || 0) === day.id) return false;
+            return true;
+          });
+          if (!slot) break;
+          const displaced = unassign(day.id, slot);
+          if (canPlace(candidate, day.id, slot)) assign(candidate, day.id, slot);
+          else if (displaced) assign(displaced, day.id, slot);
+          else break;
+        }
+      });
     }
 
     function emptyPlaces(weekday, section) {
@@ -145,14 +206,18 @@
       return places.find(function (p) { return p.id === id; }) || null;
     }
 
-    const idareciPlace = places.find(function (p) { return p.role === "idareci" || p.id === "yer_idareci"; });
-    const admins = adminPair(teachers);
-    if (idareciPlace && admins) {
-      const start = startingAdmin(state, weekStart, admins, idareciPlace.id);
-      const other = start.id === admins[0].id ? admins[1] : admins[0];
-      WEEKDAYS.forEach(function (day, index) {
-        if (cell[key(day.id, idareciPlace.id)]) return;
-        assign(index % 2 === 0 ? start : other, day.id, idareciPlace);
+    function teacherNamed(name) {
+      const wanted = normalizeAdminName(name);
+      return teachers.find(function (t) { return normalizeAdminName(t.name) === wanted; }) || null;
+    }
+
+    function assignNamedRow(placeId, namesByDay) {
+      const place = places.find(function (p) { return p.id === placeId; });
+      if (!place) return;
+      WEEKDAYS.forEach(function (day) {
+        if (cell[key(day.id, place.id)]) return;
+        const teacher = teacherNamed(namesByDay[day.id]);
+        if (teacher && canPlace(teacher, day.id, place)) assign(teacher, day.id, place);
       });
     }
 
@@ -169,27 +234,10 @@
             " için " +
             Model.weekdayName(dayPin) +
             " / " +
-            (place ? place.name : "yer") +
+            (place ? Model.placeLabel(place) : "yer") +
             " sabitlemesi uygulanamadı (çakışma)."
         );
       }
-    });
-
-    teachers.forEach(function (teacher) {
-      const dayPin = Number(state.dayPins[teacher.id] || 0);
-      if (!dayPin) return;
-      if (assignedOnDay(teacher.id, dayPin)) return;
-      const placePin = state.placePins[teacher.id];
-      let place = null;
-      if (placePin) {
-        const pinned = placeByPin(placePin);
-        if (pinned && canPlace(teacher, dayPin, pinned)) place = pinned;
-      } else {
-        const free = emptyPlaces(dayPin, "main").filter(function (p) { return canPlace(teacher, dayPin, p); });
-        place = free[0] || null;
-      }
-      if (place) assign(teacher, dayPin, place);
-      else warnings.push(teacher.name + " " + Model.weekdayName(dayPin) + " gününe sabitlendi ancak boş yer kalmadı.");
     });
 
     teachers.forEach(function (teacher) {
@@ -209,13 +257,88 @@
         }
       }
       if (!placed) {
-        warnings.push(teacher.name + " " + pinned.name + " yerine sabitlendi ancak bu hafta uygun gün bulunamadı.");
+        warnings.push(teacher.name + " " + Model.placeLabel(pinned) + " yerine sabitlendi ancak bu hafta uygun gün bulunamadı.");
       }
+    });
+
+    const sabahPlace = places.find(function (p) { return p.id === "yer_ana_sabah"; });
+    const oglenPlace = places.find(function (p) { return p.id === "yer_ana_oglen"; });
+    if (sabahPlace) {
+      assignNamedRow("yer_ana_sabah", {
+        1: "ESMANUR ÇALIŞKAN",
+        2: "VİLDAN KILIÇ",
+        3: "ZEYNEP B. EMREM",
+        4: "ESMANUR ÇALIŞKAN",
+        5: "VİLDAN KILIÇ",
+      });
+    }
+    if (oglenPlace) {
+      const sampleOglen = {
+        1: "ESANUR EMREM",
+        2: "ZEYNEP E. SEVİMLİ",
+        3: "AYŞENUR Y. TURGUT",
+        4: "ESANUR EMREM",
+        5: "ZEYNEP E. SEVİMLİ",
+      };
+      const prev = (state.weeks || {})[previousWeekStart(weekStart)];
+      const prevRow = {};
+      let hasPrev = false;
+      if (prev && oglenPlace) {
+        WEEKDAYS.forEach(function (day) {
+          const found = (prev.assignments || []).find(function (a) {
+            return a.weekday === day.id && a.placeId === oglenPlace.id;
+          });
+          if (found) {
+            const teacher = teachers.find(function (t) { return t.id === found.teacherId; });
+            if (teacher) {
+              prevRow[day.id] = teacher.name;
+              hasPrev = true;
+            }
+          }
+        });
+      }
+      const source = hasPrev && prevRow[1] && prevRow[2] && prevRow[3] && prevRow[4] && prevRow[5] ? prevRow : sampleOglen;
+      const rotated = hasPrev && source === prevRow
+        ? { 1: source[5], 2: source[1], 3: source[2], 4: source[3], 5: source[4] }
+        : sampleOglen;
+      assignNamedRow("yer_ana_oglen", rotated);
+    }
+
+    const idareciPlace = places.find(function (p) { return p.role === "idareci" || p.id === "yer_idareci"; });
+    const admins = adminPair(teachers);
+    if (idareciPlace && admins) {
+      const start = startingAdmin(state, weekStart, admins, idareciPlace.id);
+      const other = start.id === admins[0].id ? admins[1] : admins[0];
+      WEEKDAYS.forEach(function (day, index) {
+        if (cell[key(day.id, idareciPlace.id)]) return;
+        const preferred = index % 2 === 0 ? start : other;
+        const fallback = preferred.id === start.id ? other : start;
+        if (canPlace(preferred, day.id, idareciPlace)) assign(preferred, day.id, idareciPlace);
+        else if (canPlace(fallback, day.id, idareciPlace)) assign(fallback, day.id, idareciPlace);
+      });
+    }
+
+    teachers.forEach(function (teacher) {
+      const dayPin = Number(state.dayPins[teacher.id] || 0);
+      if (!dayPin) return;
+      if (assignedOnDay(teacher.id, dayPin)) return;
+      const placePin = state.placePins[teacher.id];
+      let place = null;
+      if (placePin) {
+        const pinned = placeByPin(placePin);
+        if (pinned && canPlace(teacher, dayPin, pinned)) place = pinned;
+      } else {
+        const free = emptyPlaces(dayPin, "main").filter(function (p) { return canPlace(teacher, dayPin, p); });
+        place = free[0] || null;
+      }
+      if (place) assign(teacher, dayPin, place);
+      else warnings.push(teacher.name + " " + Model.weekdayName(dayPin) + " gününe sabitlendi ancak boş yer kalmadı.");
     });
 
     function fill(options) {
       WEEKDAYS.forEach(function (day) {
         places.forEach(function (place) {
+          if ((place.section || "main") === "cikis") return;
           if (cell[key(day.id, place.id)]) return;
           const teacher = pickForSlot(day.id, place, options);
           if (teacher) assign(teacher, day.id, place);
@@ -228,10 +351,27 @@
     fill({ allowSecond: true, allowThird: true, ignoreDayLock: false });
     fill({ allowSecond: true, allowThird: true, ignoreDayLock: true });
 
+    ensureOrtaokulCoverage();
+
+    assignCikisFromMain(state, {
+      places: places,
+      teachers: teachers,
+      getMainTeacher: function (weekday, placeId) {
+        return cell[key(weekday, placeId)] || "";
+      },
+      getCikisTeacher: function (weekday, placeId) {
+        return cell[key(weekday, placeId)] || "";
+      },
+      setCikisTeacher: function (weekday, place, teacher) {
+        if (teacher) assign(teacher, weekday, place);
+      },
+      warnings: warnings,
+    });
+
     WEEKDAYS.forEach(function (day) {
       places.forEach(function (place) {
         if (!cell[key(day.id, place.id)]) {
-          warnings.push(day.name + " / " + place.name + (place.section === "cikis" ? " (ÇIKIŞ)" : "") + " boş kaldı.");
+          warnings.push(day.name + " / " + Model.placeLabel(place) + " boş kaldı.");
         }
       });
     });
@@ -249,6 +389,123 @@
     });
 
     return { assignments: assignments, warnings: warnings, weekCount: weekCount };
+  }
+
+  function mainPlacesInOrder(state) {
+    return Model.placesBySection(state, "main");
+  }
+
+  function placeDistance(state, fromPlaceId, toPlaceId) {
+    const main = mainPlacesInOrder(state);
+    const from = main.findIndex(function (p) { return p.id === fromPlaceId; });
+    const to = main.findIndex(function (p) { return p.id === toPlaceId; });
+    if (from < 0 || to < 0) return 999;
+    return Math.abs(from - to);
+  }
+
+  function targetMainPlace(state, cikisPlace) {
+    const main = mainPlacesInOrder(state);
+    return main.find(function (p) { return p.name === cikisPlace.name; }) || null;
+  }
+
+  function assignCikisFromMain(state, ctx) {
+    const places = ctx.places || state.places || [];
+    const teachers = ctx.teachers || Model.poolTeachers(state);
+    const cikisPlaces = places
+      .filter(function (p) { return p.section === "cikis"; })
+      .slice()
+      .sort(function (a, b) { return a.order - b.order; });
+    const warnings = ctx.warnings || [];
+
+    WEEKDAYS.forEach(function (day) {
+      const taken = {};
+      cikisPlaces.forEach(function (cikisPlace) {
+        const pinned = teachers.find(function (teacher) {
+          return state.placePins[teacher.id] === cikisPlace.id && teacher.ortaokul && teacher.active && !teacher.excluded;
+        });
+        if (pinned && !ctx.getCikisTeacher(day.id, cikisPlace.id)) {
+          ctx.setCikisTeacher(day.id, cikisPlace, pinned);
+        }
+        const currentId = ctx.getCikisTeacher(day.id, cikisPlace.id);
+        if (currentId) taken[currentId] = true;
+      });
+
+      cikisPlaces.forEach(function (cikisPlace) {
+        if (ctx.getCikisTeacher(day.id, cikisPlace.id)) return;
+        const target = targetMainPlace(state, cikisPlace);
+        if (!target) {
+          warnings.push(day.name + " / " + Model.placeLabel(cikisPlace) + " için ana tabloda eşleşen yer yok.");
+          return;
+        }
+        const candidates = [];
+        teachers.forEach(function (teacher) {
+          if (!teacher.ortaokul || !teacher.active || teacher.excluded) return;
+          if (taken[teacher.id]) return;
+          const pinPlace = state.placePins[teacher.id];
+          if (pinPlace && pinPlace !== cikisPlace.id) {
+            const pinned = places.find(function (p) { return p.id === pinPlace; });
+            if (pinned && pinned.section === "cikis") return;
+          }
+          let dutyPlaceId = "";
+          mainPlacesInOrder(state).forEach(function (mainPlace) {
+            if (ctx.getMainTeacher(day.id, mainPlace.id) === teacher.id) dutyPlaceId = mainPlace.id;
+          });
+          if (!dutyPlaceId) return;
+          candidates.push({
+            teacher: teacher,
+            distance: placeDistance(state, dutyPlaceId, target.id),
+            dutyPlaceId: dutyPlaceId,
+          });
+        });
+        candidates.sort(function (a, b) {
+          if (a.distance !== b.distance) return a.distance - b.distance;
+          return a.teacher.name.localeCompare(b.teacher.name, "tr");
+        });
+        if (!candidates.length) return;
+        const chosen = candidates[0].teacher;
+        ctx.setCikisTeacher(day.id, cikisPlace, chosen);
+        taken[chosen.id] = true;
+      });
+    });
+  }
+
+  function refreshCikis(state, weekStart, weekday) {
+    const week = (state.weeks || {})[weekStart];
+    if (!week) return week;
+    const cikisIds = {};
+    (state.places || []).forEach(function (place) {
+      if (place.section === "cikis") cikisIds[place.id] = true;
+    });
+    week.assignments = (week.assignments || []).filter(function (a) {
+      if (!cikisIds[a.placeId]) return true;
+      if (weekday && a.weekday !== Number(weekday)) return true;
+      return false;
+    });
+    const mainByDayPlace = {};
+    const cikisByDayPlace = {};
+    (week.assignments || []).forEach(function (a) {
+      const stamp = a.weekday + ":" + a.placeId;
+      if (cikisIds[a.placeId]) cikisByDayPlace[stamp] = a.teacherId;
+      else mainByDayPlace[stamp] = a.teacherId;
+    });
+    assignCikisFromMain(state, {
+      places: state.places,
+      teachers: Model.poolTeachers(state),
+      getMainTeacher: function (day, placeId) {
+        if (weekday && day !== Number(weekday)) return mainByDayPlace[day + ":" + placeId] || "";
+        return mainByDayPlace[day + ":" + placeId] || "";
+      },
+      getCikisTeacher: function (day, placeId) {
+        return cikisByDayPlace[day + ":" + placeId] || "";
+      },
+      setCikisTeacher: function (day, place, teacher) {
+        if (weekday && day !== Number(weekday)) return;
+        week.assignments.push({ weekday: day, placeId: place.id, teacherId: teacher.id, red: false });
+        cikisByDayPlace[day + ":" + place.id] = teacher.id;
+      },
+      warnings: week.warnings || [],
+    });
+    return week;
   }
 
   function dutyCountForWeek(week, teacherId) {
@@ -285,7 +542,7 @@
             weekdayName: Model.weekdayName(day.id),
             date: Model.dateForWeekday(weekStart, day.id),
             placeId: place.id,
-            placeName: place.name + (place.section === "cikis" ? " (ÇIKIŞ)" : ""),
+            placeName: Model.placeLabel(place),
             teacherId: assignment ? assignment.teacherId : "",
           });
         });
@@ -399,9 +656,9 @@
       if (placePin) {
         duties.forEach(function (d) {
           const place = Model.placeById(state, d.placeId);
-          if (d.placeId !== placePin && place && place.section !== "cikis") {
+          if (d.placeId !== placePin) {
             const pinned = Model.placeById(state, placePin);
-            issues.push(teacher.name + " yer sabitlemesine aykırı: " + (pinned ? pinned.name : "yer") + " dışında görev.");
+            issues.push(teacher.name + " yer sabitlemesine aykırı: " + (pinned ? Model.placeLabel(pinned) : "yer") + " dışında görev.");
           }
         });
       }
@@ -429,5 +686,8 @@
     ciftEvents: ciftEvents,
     ciftCount: ciftCount,
     ciftNumberAt: ciftNumberAt,
+    eligibleForPlace: eligibleForPlace,
+    refreshCikis: refreshCikis,
+    placeDistance: placeDistance,
   };
 });
