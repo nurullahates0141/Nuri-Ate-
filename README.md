@@ -52,7 +52,7 @@ npm run dist:win:portable
 
 ## Ana sekmeler
 
-1. **Nöbet çizelgesi** — haftalık sayfa düzeni: ana tablo, ÇIKIŞ tablosu, görev talimatnamesi, müdür adı. İlk nöbet haftası takvimden seçilir. Çizelge oluştuktan sonra **Sonraki hafta** veya **Yeni hafta**, sonraki haftayı idareci sırası, anasınıfı kayması, çıkış yakınlığı, sabitleme ve çift nöbet kurallarıyla doldurur. Excel indir gerçek `.xlsx` çalışma kitabı verir. PDF indir ve Yazdır yatay tek sayfaya sığdırır.
+1. **Nöbet çizelgesi** — haftalık sayfa düzeni: ana tablo, ÇIKIŞ tablosu, görev talimatnamesi, müdür adı. İlk nöbet haftası takvimden seçilir. Oluşturulan nöbetler çizelge alanında tarih aralığı olarak listelenir; örneğin **4 Ocak 2027 – 8 Ocak 2027**. Bir aralığa tıklanınca o haftanın çizelgesi açılır. Çizelge oluştuktan sonra **Sonraki hafta** veya **Yeni hafta**, sonraki haftayı idareci sırası, anasınıfı kayması, çıkış yakınlığı, sabitleme ve çift nöbet kurallarıyla doldurur. Excel indir gerçek `.xlsx` çalışma kitabı verir. PDF indir ve Yazdır yatay tek sayfaya sığdırır.
 2. **Öğretmenler** — ekleme, düzenleme, silme, Hariç işareti, Ortaokul işareti
 3. **Sabitleme** — Yer ve Gün alt sekmeleri
 4. **Çift nöbet** — aynı haftada birden fazla nöbet tutanlar

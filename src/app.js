@@ -248,8 +248,29 @@
       .join("");
   }
 
+  function renderWeekList() {
+    const box = $("weekList");
+    if (!box) return;
+    const weeks = createdWeekStarts();
+    box.innerHTML = weeks
+      .map((weekStart) => {
+        const current = weekStart === state.currentWeekStart ? " is-current" : "";
+        return (
+          '<button type="button" class="' +
+          current.trim() +
+          '" data-testid="week-range" data-week="' +
+          weekStart +
+          '">' +
+          escapeHtml(Model.weekLabel(weekStart)) +
+          "</button>"
+        );
+      })
+      .join("");
+  }
+
   function renderSchedule() {
     $("weekLabel").textContent = Model.weekLabel(state.currentWeekStart);
+    renderWeekList();
     const lastCreated = lastCreatedWeekStart();
     const firstWrap = $("firstWeekWrap");
     const dateInput = $("firstWeekDate");
@@ -917,6 +938,12 @@
     });
     $("btnNewWeek").addEventListener("click", () => {
       createNextWeek();
+    });
+    $("weekList").addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-week]");
+      if (!button) return;
+      setWeekStart(button.dataset.week);
+      persist();
     });
     $("btnSampleWeek").addEventListener("click", () => {
       if (!window.confirm("Örnek 21-25 Aralık 2026 çizelgesi yüklensin mi?")) return;

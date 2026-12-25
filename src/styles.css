@@ -73,6 +73,24 @@ textarea {
   background: var(--card); border: 1px solid var(--line); border-radius: 14px;
 }
 .new-week-bar.hidden, .date-pick.hidden { display: none; }
+.week-list {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  margin: 0 0 12px;
+}
+.week-list:empty { display: none; }
+.week-list button {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-weight: 650;
+}
+.week-list button.is-current {
+  background: #1f4e79;
+  border-color: #1f4e79;
+  color: #fff;
+}
 .muted { color: var(--muted); margin: 4px 0 0; font-size: 13px; }
 .lead { color: var(--muted); }
 
