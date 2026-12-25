@@ -7,7 +7,9 @@ Okul nöbet çizelgesi için Windows masaüstü uygulaması. Arayüz Türkçedir
 ## Gereksinimler
 
 - Windows 10/11 (çalıştırmak ve `.exe` üretmek için)
-- Geliştirme için Node.js 20+ 
+- Portable exe için Microsoft Edge WebView2 (Windows 10/11 kurulumlarında genelde hazırdır)
+- Geliştirme için Node.js 20+
+- Küçük portable exe üretmek için Go 1.22+ 
 
 Cloudflare hesabı zorunlu değildir. Senkron ayarı yoksa uygulama tamamen çevrimdışı çalışır.
 
@@ -35,18 +37,18 @@ npm install
 npm run dist:win
 ```
 
-Çıktılar `dist` klasöründedir:
-
-- `NobetCizelgesi-1.0.0-portable.exe` — kurulumsuz çalışır
-- NSIS kurulum dosyası — masaüstü kısayolu oluşturur
-
-Linux üzerinde Wine yoksa NSIS `.exe` üretilemez. Bu durumda:
+Küçük portable dosya için Go 1.22+ gerekir:
 
 ```bash
-npm run pack:win
+npm run dist:win:portable
 ```
 
-`dist/win-unpacked` içinde Windows Electron uygulaması oluşur. Gerçek `.exe` için Windows veya Wine gerekir.
+Çıktılar `dist` klasöründedir:
+
+- `NobetCizelgesi-1.0.0-portable.exe` — kurulumsuz çalışır. Aynı çizelge ekranını açar; kayıt, Excel, PDF, yazdırma ve isteğe bağlı senkron durur. Windows 10/11 içindeki Microsoft Edge WebView2 bileşenini kullanır, bu yüzden Electron paketinden küçüktür.
+- NSIS kurulum dosyası — `npm run dist:win` ile üretilir, Chromium’u kendi içinde taşır ve masaüstü kısayolu oluşturur.
+
+`npm run pack:win` küçük portable exe’yi üretir. Wine varsa NSIS kurulum dosyasını da üretir. Wine yoksa yalnızca portable exe oluşur.
 
 ## Ana sekmeler
 

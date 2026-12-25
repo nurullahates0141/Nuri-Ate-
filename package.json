@@ -9,8 +9,8 @@
     "start": "electron .",
     "test": "node --test tests/scheduler.test.js",
     "preview": "node scripts/preview-server.js",
-    "dist:win": "electron-builder --win --x64",
-    "dist:win:portable": "electron-builder --win portable --x64",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:win:portable": "node scripts/build-portable.js",
     "dist:win:dir": "electron-builder --win --x64 --dir",
     "pack:win": "node scripts/pack-win.js"
   },
@@ -35,10 +35,6 @@
         {
           "target": "nsis",
           "arch": ["x64"]
-        },
-        {
-          "target": "portable",
-          "arch": ["x64"]
         }
       ],
       "artifactName": "NobetCizelgesi-${version}-${os}-${arch}.${ext}"
@@ -51,9 +47,6 @@
       "createStartMenuShortcut": true,
       "installerLanguages": ["tr_TR", "en_US"],
       "language": "1055"
-    },
-    "portable": {
-      "artifactName": "NobetCizelgesi-${version}-portable.${ext}"
     }
   },
   "devDependencies": {

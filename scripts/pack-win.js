@@ -15,23 +15,12 @@ function hasWine() {
 const dist = path.join(__dirname, "..", "dist");
 fs.mkdirSync(dist, { recursive: true });
 
+const portable = run("node", [path.join(__dirname, "build-portable.js")]);
+if (!portable) process.exit(1);
+
 if (process.platform === "win32" || hasWine()) {
-  const ok = run("npx", ["electron-builder", "--win", "--x64"]);
-  process.exit(ok ? 0 : 1);
+  const installer = run("npx", ["electron-builder", "--win", "nsis", "--x64"]);
+  process.exit(installer ? 0 : 1);
 }
 
-console.log("Wine yok: NSIS/portable .exe üretilemiyor. win-unpacked klasörü hazırlanacak.");
-const unpacked = run("npx", ["electron-builder", "--win", "--x64", "--dir"]);
-if (!unpacked) process.exit(1);
-
-const zipName = path.join(dist, "NobetCizelgesi-win-unpacked.zip");
-if (fs.existsSync(zipName)) fs.unlinkSync(zipName);
-const zipper =
-  process.platform === "win32"
-    ? spawnSync("powershell", ["Compress-Archive", "-Path", path.join(dist, "win-unpacked", "*"), "-DestinationPath", zipName])
-    : spawnSync("zip", ["-r", zipName, "win-unpacked"], { cwd: dist, stdio: "inherit" });
-
-if (zipper.status !== 0) {
-  console.log("Zip oluşturulamadı; dist/win-unpacked klasörünü kullanın.");
-}
-console.log("Windows çalıştırılabilir klasör: dist/win-unpacked/Nöbet Çizelgesi.exe");
+console.log("Wine yok: NSIS kurulum dosyası üretilemedi. Portable exe hazır.");
