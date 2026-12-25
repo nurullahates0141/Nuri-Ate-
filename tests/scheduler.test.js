@@ -314,4 +314,16 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(report.visible.find((row) => row.teacher.id === "t1").count, 1);
     assert.equal(Scheduler.ciftNumberAt(state, weekStart, 2, "yer_kat_1", "t0"), 2);
   });
+
+  it("aynı öğretmen kaydını bir kez tutar", () => {
+    const state = Model.sampleState();
+    const first = state.teachers[0];
+    state.teachers.push(Object.assign({}, first, { id: first.id + "_dup" }));
+    state.weeks["2026-12-21"].assignments[0].teacherId = first.id + "_dup";
+    const normalized = Model.normalizeState(state);
+    const names = normalized.teachers.map((teacher) => teacher.name);
+    assert.equal(names.length, new Set(names).size);
+    assert.equal(normalized.teachers.filter((teacher) => teacher.name === first.name).length, 1);
+    assert.equal(normalized.weeks["2026-12-21"].assignments[0].teacherId, first.id);
+  });
 });

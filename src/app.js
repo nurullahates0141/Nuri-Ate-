@@ -320,9 +320,8 @@
 
   function renderTeachers() {
     const q = ($("teacherSearch").value || "").toLocaleLowerCase("tr");
-    const rows = state.teachers
+    const rows = uniqueTeachers(state.teachers)
       .filter((t) => !q || (t.name + " " + t.branch).toLocaleLowerCase("tr").includes(q))
-      .slice()
       .sort((a, b) => a.name.localeCompare(b.name, "tr"));
     const tbody = $("teacherTable").querySelector("tbody");
     if (!rows.length) {
@@ -360,8 +359,20 @@
       .join("");
   }
 
+  function uniqueTeachers(list) {
+    const seenId = {};
+    const seenName = {};
+    return list.filter((teacher) => {
+      const nameKey = String(teacher.name || "").toLocaleUpperCase("tr");
+      if (!teacher.id || seenId[teacher.id] || seenName[nameKey]) return false;
+      seenId[teacher.id] = true;
+      seenName[nameKey] = true;
+      return true;
+    });
+  }
+
   function renderPins() {
-    const teachers = state.teachers.slice().sort((a, b) => a.name.localeCompare(b.name, "tr"));
+    const teachers = uniqueTeachers(state.teachers).sort((a, b) => a.name.localeCompare(b.name, "tr"));
     const placeBody = $("placePinTable").querySelector("tbody");
     const dayBody = $("dayPinTable").querySelector("tbody");
     if (!teachers.length) {
@@ -538,7 +549,7 @@
     if (active !== $("syncToken")) $("syncToken").value = config.syncToken || "";
     $("syncStatusText").textContent = config.lastSyncStatus || "";
 
-    const teachers = state.teachers.slice().sort((a, b) => a.name.localeCompare(b.name, "tr"));
+    const teachers = uniqueTeachers(state.teachers).sort((a, b) => a.name.localeCompare(b.name, "tr"));
     $("settingsTeacherTable").querySelector("tbody").innerHTML = teachers
       .map((t) => {
         return (
@@ -689,8 +700,7 @@
   }
 
   function loadSample() {
-    const sample = Model.sampleState();
-    state = Model.normalizeState(sample);
+    state = Model.normalizeState(Model.sampleState());
     persist();
     toast("Örnek çizelge yüklendi.");
   }
@@ -703,10 +713,14 @@
     }
     if (weekStart) setWeekStart(weekStart);
     const week = currentWeek();
-    if (week.keepSampleExits) {
+    const sampleLocked =
+      state.currentWeekStart === "2026-12-21" &&
+      week.keepSampleExits &&
+      week.generatedAt === "2026-12-21T08:00:00.000Z";
+    if (sampleLocked) {
       persist();
       toast("Örnek hafta yüklendiği gibi kalır.");
-      return;
+      return false;
     }
     const result = Scheduler.generateWeek(state, state.currentWeekStart);
     const keptCift = week.ciftPlaces || {};
@@ -716,7 +730,12 @@
     week.keepSampleExits = false;
     week.generatedAt = new Date().toISOString();
     persist();
+    if (!week.assignments.length) {
+      toast("Çizelge doldurulamadı.");
+      return false;
+    }
     toast("Çizelge oluşturuldu.");
+    return true;
   }
 
   async function createNextWeek() {
@@ -726,8 +745,8 @@
       return;
     }
     const next = Model.isoDate(Model.addDays(Model.mondayOf(last), 7));
-    await generate(next);
-    toast("Yeni hafta oluşturuldu.");
+    const filled = await generate(next);
+    if (filled) toast("Yeni hafta oluşturuldu.");
   }
 
   async function pullRemote(force) {
@@ -1165,7 +1184,7 @@
   async function boot() {
     const saved = await Storage.loadState();
     const savedConfig = await Storage.loadConfig();
-    state = saved ? Model.normalizeState(saved) : Model.sampleState();
+    state = Model.normalizeState(saved || Model.sampleState());
     config = Object.assign(Model.emptyConfig(), savedConfig || {});
     bind();
     render();

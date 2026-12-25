@@ -224,6 +224,45 @@
     };
   }
 
+  function dedupeTeachers(state) {
+    const keptById = {};
+    const keptByName = {};
+    const remap = {};
+    const teachers = [];
+    (state.teachers || []).forEach(function (teacher) {
+      const nameKey = String(teacher.name || "").toLocaleUpperCase("tr");
+      const existing = keptById[teacher.id] || keptByName[nameKey];
+      if (existing) {
+        remap[teacher.id] = existing.id;
+        if (!existing.branch && teacher.branch) existing.branch = teacher.branch;
+        if (teacher.ortaokul) existing.ortaokul = true;
+        return;
+      }
+      keptById[teacher.id] = teacher;
+      keptByName[nameKey] = teacher;
+      teachers.push(teacher);
+    });
+    state.teachers = teachers;
+
+    function remapPins(pins) {
+      const next = {};
+      Object.keys(pins || {}).forEach(function (id) {
+        const target = remap[id] || id;
+        if (next[target] == null) next[target] = pins[id];
+      });
+      return next;
+    }
+    state.placePins = remapPins(state.placePins);
+    state.dayPins = remapPins(state.dayPins);
+    Object.keys(state.weeks || {}).forEach(function (key) {
+      const week = state.weeks[key];
+      if (!week || !Array.isArray(week.assignments)) return;
+      week.assignments.forEach(function (assignment) {
+        if (assignment && remap[assignment.teacherId]) assignment.teacherId = remap[assignment.teacherId];
+      });
+    });
+  }
+
   function normalizeState(raw) {
     const base = emptyState();
     if (!raw || typeof raw !== "object") return base;
@@ -274,6 +313,7 @@
     if (!state.currentWeekStart) {
       state.currentWeekStart = isoDate(mondayOf(new Date()));
     }
+    dedupeTeachers(state);
     return state;
   }
 
