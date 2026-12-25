@@ -285,6 +285,8 @@
     const newWeekBar = $("newWeekBar");
     if (lastCreated && state.currentWeekStart === lastCreated) newWeekBar.classList.remove("hidden");
     else newWeekBar.classList.add("hidden");
+    const deleteButton = $("btnDeleteWeek");
+    if (deleteButton) deleteButton.classList.toggle("hidden", !weekIsCreated(currentWeek()));
     const week = currentWeek();
     const map = Scheduler.assignmentMap(week);
     const mainPlaces = Model.placesBySection(state, "main");
@@ -951,6 +953,20 @@
     });
     $("btnNewWeek").addEventListener("click", () => {
       createNextWeek();
+    });
+    $("btnDeleteWeek").addEventListener("click", () => {
+      const week = currentWeek();
+      if (!weekIsCreated(week)) {
+        toast("Silinecek oluşturulmuş çizelge yok.");
+        return;
+      }
+      const label = Model.weekLabel(state.currentWeekStart);
+      if (!window.confirm(label + " çizelgesi silinsin mi?")) return;
+      delete state.weeks[state.currentWeekStart];
+      const remaining = createdWeekStarts();
+      if (remaining.length) setWeekStart(remaining[remaining.length - 1]);
+      persist();
+      toast(label + " silindi.");
     });
     $("weekList").addEventListener("click", (event) => {
       const button = event.target.closest("button[data-week]");
