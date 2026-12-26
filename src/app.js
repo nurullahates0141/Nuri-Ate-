@@ -85,7 +85,8 @@
       return event.weekStart === state.currentWeekStart && event.teacherId === teacher.id;
     });
     if (weekRecord) return " " + weekRecord.number + ".";
-    return " " + (Scheduler.ciftCount(state, teacher.id) + 1) + ".";
+    const count = Scheduler.ciftCount(state, teacher.id);
+    return count ? " " + count + "." : "";
   }
 
   function openSheetSelect(select) {
