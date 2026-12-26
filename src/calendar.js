@@ -421,10 +421,23 @@
     return rowsFromTable(parseSheet(files[sheetName], shared));
   }
 
+  function uniqueEntries(entries) {
+    const seen = {};
+    const unique = [];
+    (entries || []).forEach(function (entry) {
+      if (!entry) return;
+      const key = String(entry.kind || "") + "|" + String(entry.start || "") + "|" + String(entry.end || "");
+      if (seen[key]) return;
+      seen[key] = true;
+      unique.push(entry);
+    });
+    return unique;
+  }
+
   function buildCalendar(fileName, entries) {
     const closed = {};
     const kept = [];
-    entries.forEach(function (entry) {
+    uniqueEntries(entries).forEach(function (entry) {
       if (entry.kind === "arife") {
         kept.push(entry);
         return;

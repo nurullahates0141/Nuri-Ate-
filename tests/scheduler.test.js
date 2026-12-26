@@ -1162,6 +1162,46 @@ describe("nöbet çizelgesi üretici", () => {
     const scanned = Buffer.from("%PDF-1.4\n1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] /Contents 4 0 R >>endobj\n4 0 obj<< /Length 0 >>stream\n\nendstream\nendobj\ntrailer<< /Root 1 0 R >>\n%%EOF\n");
     await assert.rejects(() => Calendar.parseCalendarFile("tarama.pdf", scanned), /tarama gibi görünüyor/);
   });
+
+  it("aynı tatil aralığını bir kez tutar, farklı tür aynı günde kapalı kalır", async () => {
+    const pdf = textPdf([
+      "16-20 Kasim 2026 ARA TATIL",
+      "1. Donem Ara Tatil",
+      "16-20 Kasim 2026",
+      "25 Ocak-05 Subat 2027 YARIYIL TATILI",
+      "Yariyil Tatili",
+      "25 Ocak-05 Subat 2027",
+      "08-12 Mart 2027 ARA TATIL",
+      "2. Donem Ara Tatil",
+      "08-12 Mart 2027",
+      "Ramazan Bayrami",
+      "08-11 Mart 2027 (3,5 gun)",
+    ]);
+    const calendar = await Calendar.parseCalendarFile("takvim.pdf", pdf);
+    const araKasim = calendar.entries.filter((entry) => entry.kind === "ara" && entry.start === "2026-11-16" && entry.end === "2026-11-20");
+    const yariyil = calendar.entries.filter((entry) => entry.kind === "yariyil" && entry.start === "2027-01-25" && entry.end === "2027-02-05");
+    const araMart = calendar.entries.filter((entry) => entry.kind === "ara" && entry.start === "2027-03-08" && entry.end === "2027-03-12");
+    assert.equal(araKasim.length, 1);
+    assert.equal(yariyil.length, 1);
+    assert.equal(araMart.length, 1);
+    assert.equal(calendar.entries.some((entry) => entry.kind === "arife" && entry.start === "2027-03-08"), true);
+    assert.equal(calendar.closedDates.filter((day) => day === "2027-03-08").length, 1);
+    assert.equal(calendar.closedDates.includes("2027-03-08"), true);
+    assert.equal(calendar.closedDates.includes("2026-11-16"), true);
+    assert.equal(calendar.closedDates.includes("2027-02-05"), true);
+
+    const state = Model.sampleState();
+    state.workCalendar = {
+      fileName: "takvim.pdf",
+      entries: calendar.entries.concat(calendar.entries),
+      closedDates: calendar.closedDates.concat(calendar.closedDates),
+      kinds: calendar.kinds,
+    };
+    const normalized = Model.normalizeState(state);
+    assert.equal(normalized.workCalendar.entries.filter((entry) => entry.kind === "ara" && entry.start === "2026-11-16").length, 1);
+    assert.equal(normalized.workCalendar.closedDates.filter((day) => day === "2027-03-08").length, 1);
+    assert.equal(Model.isHolidayWeekday("2027-03-08", 1, normalized), true);
+  });
 });
 
 function textPdf(lines) {

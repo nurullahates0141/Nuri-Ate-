@@ -487,13 +487,27 @@
 
   function normalizeWorkCalendar(raw) {
     if (!raw || typeof raw !== "object") return null;
-    const closedDates = Array.isArray(raw.closedDates)
-      ? raw.closedDates.map(function (item) { return String(item || ""); }).filter(function (item) { return /^\d{4}-\d{2}-\d{2}$/.test(item); })
-      : [];
+    const closedDates = [];
+    const seenDates = {};
+    (Array.isArray(raw.closedDates) ? raw.closedDates : []).forEach(function (item) {
+      const day = String(item || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || seenDates[day]) return;
+      seenDates[day] = true;
+      closedDates.push(day);
+    });
     if (!closedDates.length) return null;
+    const entries = [];
+    const seenEntries = {};
+    (Array.isArray(raw.entries) ? raw.entries : []).forEach(function (entry) {
+      if (!entry) return;
+      const key = String(entry.kind || "") + "|" + String(entry.start || "") + "|" + String(entry.end || "");
+      if (seenEntries[key]) return;
+      seenEntries[key] = true;
+      entries.push(entry);
+    });
     return {
       fileName: String(raw.fileName || ""),
-      entries: Array.isArray(raw.entries) ? raw.entries : [],
+      entries: entries,
       closedDates: closedDates,
       kinds: raw.kinds && typeof raw.kinds === "object" ? raw.kinds : {},
     };
