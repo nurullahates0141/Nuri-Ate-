@@ -85,6 +85,31 @@
     });
   }
 
+  function weekIsCreated(week) {
+    return Boolean(week && ((week.assignments && week.assignments.length) || week.generatedAt));
+  }
+
+  function weeksDueForAutoCreate(state, today) {
+    const weeks = (state && state.weeks) || {};
+    const created = Object.keys(weeks).filter(function (key) { return weekIsCreated(weeks[key]); }).sort();
+    if (!created.length) return [];
+    const todayIso = typeof today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : isoDate(today || new Date());
+    const due = [];
+    let last = created[created.length - 1];
+    for (let guard = 0; guard < 60; guard += 1) {
+      const friday = isoDate(addDays(mondayOf(last), 4));
+      if (friday > todayIso) break;
+      const next = isoDate(addDays(mondayOf(last), 7));
+      if (weekIsCreated(weeks[next]) || due.indexOf(next) >= 0) {
+        last = next;
+        continue;
+      }
+      due.push(next);
+      last = next;
+    }
+    return due;
+  }
+
   function weekLabel(weekStart) {
     const start = mondayOf(weekStart);
     const end = addDays(start, 4);
@@ -535,6 +560,7 @@
     mondayOf: mondayOf,
     addDays: addDays,
     formatTrDate: formatTrDate,
+    weeksDueForAutoCreate: weeksDueForAutoCreate,
     weekLabel: weekLabel,
     sheetWeekLabel: sheetWeekLabel,
     emptyState: emptyState,

@@ -710,9 +710,10 @@
     toast("Örnek çizelge yüklendi.");
   }
 
-  async function generate(weekStart) {
+  async function generate(weekStart, options) {
+    const silent = Boolean(options && options.silent);
     if (!Model.poolTeachers(state).length) {
-      toast("Önce havuza öğretmen ekleyin.");
+      if (!silent) toast("Önce havuza öğretmen ekleyin.");
       setTab("ogretmenler");
       return;
     }
@@ -724,7 +725,7 @@
       week.generatedAt === "2026-12-21T08:00:00.000Z";
     if (sampleLocked) {
       persist();
-      toast("Örnek hafta yüklendiği gibi kalır.");
+      if (!silent) toast("Örnek hafta yüklendiği gibi kalır.");
       return false;
     }
     const result = Scheduler.generateWeek(state, state.currentWeekStart);
@@ -746,11 +747,40 @@
     week.generatedAt = new Date().toISOString();
     persist();
     if (!week.assignments.length) {
-      toast("Çizelge doldurulamadı.");
+      if (!silent) toast("Çizelge doldurulamadı.");
       return false;
     }
-    toast("Çizelge oluşturuldu.");
+    if (!silent) toast("Çizelge oluşturuldu.");
     return true;
+  }
+
+  let autoCreateBusy = false;
+
+  async function autoCreateEndedWeeks() {
+    if (autoCreateBusy) return;
+    const due = Model.weeksDueForAutoCreate(state, new Date());
+    if (!due.length) return;
+    autoCreateBusy = true;
+    const stay = state.currentWeekStart;
+    let created = 0;
+    try {
+      for (let i = 0; i < due.length; i += 1) {
+        const weekStart = due[i];
+        const existing = state.weeks[weekStart];
+        if (existing && ((existing.assignments && existing.assignments.length) || existing.generatedAt)) continue;
+        const filled = await generate(weekStart, { silent: true });
+        if (filled) created += 1;
+      }
+    } finally {
+      setWeekStart(stay);
+      autoCreateBusy = false;
+    }
+    if (created) {
+      persist();
+      toast(created === 1 ? "Sonraki haftanın nöbeti oluşturuldu." : created + " haftanın nöbeti oluşturuldu.");
+    } else {
+      render();
+    }
   }
 
   async function createNextWeek() {
@@ -1238,6 +1268,8 @@
     bind();
     render();
     await Storage.saveState(state);
+    await autoCreateEndedWeeks();
+    setInterval(autoCreateEndedWeeks, 30 * 60 * 1000);
   }
 
   boot();

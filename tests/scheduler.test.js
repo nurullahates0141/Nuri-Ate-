@@ -552,6 +552,26 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(text.includes("mso-application"), false);
   });
 
+  it("cuma günü biten haftanın ardından sonraki haftayı bir kez ister", () => {
+    const state = Model.sampleState();
+    assert.deepEqual(Model.weeksDueForAutoCreate(state, "2026-12-24"), []);
+    assert.deepEqual(Model.weeksDueForAutoCreate(state, "2026-12-25"), ["2026-12-28"]);
+    assert.deepEqual(Model.weeksDueForAutoCreate(state, "2026-12-26"), ["2026-12-28"]);
+    const generated = Scheduler.generateWeek(state, "2026-12-28");
+    state.weeks["2026-12-28"] = {
+      weekStart: "2026-12-28",
+      assignments: generated.assignments,
+      warnings: generated.warnings,
+      ciftPlaces: generated.ciftPlaces,
+      generatedAt: "2026-12-26T08:00:00.000Z",
+      keepSampleExits: false,
+    };
+    assert.deepEqual(Model.weeksDueForAutoCreate(state, "2026-12-26"), []);
+    assert.deepEqual(Model.weeksDueForAutoCreate(state, "2027-01-01"), ["2027-01-04"]);
+    assert.equal(state.weeks["2026-12-21"].assignments.length, 50);
+    assert.equal(state.weeks["2026-12-21"].keepSampleExits, true);
+  });
+
   it("aynı öğretmen kaydını bir kez tutar", () => {
     const state = Model.sampleState();
     const first = state.teachers[0];

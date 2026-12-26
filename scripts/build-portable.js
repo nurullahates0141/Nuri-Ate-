@@ -18,7 +18,12 @@ fs.mkdirSync(web, { recursive: true });
 for (const name of fs.readdirSync(path.join(root, "src"))) {
   fs.copyFileSync(path.join(root, "src", name), path.join(web, name));
 }
+fs.copyFileSync(path.join(root, "assets", "icon.ico"), path.join(desktop, "icon.ico"));
 fs.mkdirSync(dist, { recursive: true });
+const rsrc = path.join(process.env.GOPATH || path.join(require("os").homedir(), "go"), "bin", "rsrc");
+if (fs.existsSync(rsrc)) {
+  run(rsrc, ["-ico", path.join(desktop, "icon.ico"), "-o", path.join(desktop, "rsrc_windows_amd64.syso")], desktop);
+}
 
 run("go", ["mod", "download"], desktop);
 run(

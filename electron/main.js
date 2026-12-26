@@ -97,6 +97,7 @@ function createWindow() {
     minWidth: 980,
     minHeight: 680,
     title: "Nöbet Çizelgesi",
+    icon: path.join(__dirname, "..", "assets", "icon.ico"),
     backgroundColor: "#f4efe6",
     autoHideMenuBar: true,
     webPreferences: {

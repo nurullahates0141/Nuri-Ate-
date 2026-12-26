@@ -27,8 +27,8 @@ button { cursor: pointer; }
 }
 .brand { display: flex; gap: 14px; align-items: center; }
 .mark {
-  width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
-  background: #f4efe6; color: #1b4332; font-weight: 800; font-size: 24px;
+  width: 48px; height: 48px; border-radius: 14px; display: block;
+  object-fit: cover; background: #1b4332;
 }
 .eyebrow { margin: 0; letter-spacing: 0.08em; text-transform: uppercase; font-size: 11px; opacity: 0.8; }
 .topbar h1 { margin: 2px 0 0; font-size: 26px; }

@@ -8,7 +8,9 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"unsafe"
 
@@ -18,6 +20,9 @@ import (
 
 //go:embed web
 var webFiles embed.FS
+
+//go:embed icon.ico
+var iconICO []byte
 
 const bridgeJS = `(function () {
   function call(method, payload) {
@@ -38,6 +43,33 @@ const bridgeJS = `(function () {
     platform: "win32"
   };
 })();`
+
+func applyWindowIcon(hwnd uintptr) {
+	if hwnd == 0 || len(iconICO) == 0 {
+		return
+	}
+	iconPath := filepath.Join(os.TempDir(), "nobet-cizelgesi.ico")
+	if err := os.WriteFile(iconPath, iconICO, 0o644); err != nil {
+		return
+	}
+	user32 := windows.NewLazySystemDLL("user32.dll")
+	loadImage := user32.NewProc("LoadImageW")
+	sendMessage := user32.NewProc("SendMessageW")
+	pathPtr, err := windows.UTF16PtrFromString(iconPath)
+	if err != nil {
+		return
+	}
+	const imageIcon = 1
+	const lrLoadFromFile = 0x0010
+	big, _, _ := loadImage.Call(0, uintptr(unsafe.Pointer(pathPtr)), imageIcon, 32, 32, lrLoadFromFile)
+	small, _, _ := loadImage.Call(0, uintptr(unsafe.Pointer(pathPtr)), imageIcon, 16, 16, lrLoadFromFile)
+	if big != 0 {
+		_, _, _ = sendMessage.Call(hwnd, 0x0080, 1, big)
+	}
+	if small != 0 {
+		_, _, _ = sendMessage.Call(hwnd, 0x0080, 0, small)
+	}
+}
 
 func showError(text string) {
 	title, _ := windows.UTF16PtrFromString("Nöbet Çizelgesi")
@@ -120,6 +152,7 @@ func main() {
 	}
 	defer view.Destroy()
 	app.hwnd = uintptr(unsafe.Pointer(view.Window()))
+	applyWindowIcon(app.hwnd)
 	view.SetSize(980, 680, webview2.HintMin)
 	if err := view.Bind("nobetInvoke", func(method string, payload json.RawMessage) (any, error) {
 		return app.invoke(method, payload)
