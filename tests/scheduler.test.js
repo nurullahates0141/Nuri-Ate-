@@ -1099,7 +1099,7 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(normalized.weeks["2026-12-21"].assignments[0].teacherId, first.id);
   });
 
-  it("başlıkta eğitim yılı ve gün adlı güncel tarih yazar", () => {
+  it("eğitim yılı ve üst çubuk tarih biçimini tutar", () => {
     assert.equal(Model.schoolYearLabel("2026-12-21"), "2026-2027");
     assert.equal(Model.schoolYearLabel("2026-09-14"), "2026-2027");
     assert.equal(Model.formatNowLabel(new Date(2026, 11, 26, 16, 5, 9)), "Cumartesi 26 Aralık 2026 16:05:09");

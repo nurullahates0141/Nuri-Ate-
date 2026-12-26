@@ -75,7 +75,7 @@
       "",
       "",
       "",
-      Model.formatNowLabel(new Date()),
+      "",
     ]);
     rows.push([Model.sheetWeekLabel(state.currentWeekStart)].concat(days.map(function (d) { return d.header; })));
     Model.placesBySection(state, "main").forEach(function (place) {
@@ -201,7 +201,7 @@
       xlsxCell("C1", "", style.header),
       xlsxCell("D1", "", style.header),
       xlsxCell("E1", "", style.header),
-      xlsxCell("F1", Model.formatNowLabel(new Date()), style.header),
+      xlsxCell("F1", "", style.header),
     ]);
     merges.push("B1:E1");
     addRow(24, [xlsxCell("A2", Model.sheetWeekLabel(state.currentWeekStart), style.date)].concat(
@@ -410,10 +410,6 @@
     ctx.fillText(Model.schoolYearLabel(state.currentWeekStart), left + 16, y + 20);
     ctx.textAlign = "center";
     ctx.fillText(Model.sheetWeekLabel(state.currentWeekStart), left + tableW / 2, y + 20);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "700 16px 'Segoe UI', 'Noto Sans', sans-serif";
-    ctx.fillText(Model.formatNowLabel(new Date()), left + tableW - 16, y + 20);
     y += 40;
     x = left;
     drawCell(x, y, colW[0], rowH, "#1f4e79", Model.sheetWeekLabel(state.currentWeekStart), "#f4e4b3", 16);

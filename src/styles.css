@@ -193,7 +193,7 @@ th { background: #f7f1e6; font-size: 13px; }
 }
 .sheet-year { justify-self: start; color: #f4e4b3; }
 .sheet-week { justify-self: center; color: #f4e4b3; }
-.sheet-now { justify-self: end; color: #fff; font-variant-numeric: tabular-nums; }
+.sheet-banner-end { justify-self: end; }
 .sheet-table {
   width: 100%;
   border-collapse: collapse;
