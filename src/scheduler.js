@@ -562,12 +562,14 @@
     return { assignments: assignments, warnings: warnings, weekCount: weekCount, ciftPlaces: mainCiftPlaces(state, ciftCells) };
   }
 
-  function mainPlacesInOrder(state) {
-    return Model.placesBySection(state, "main");
+  function dutyPlacesInOrder(state) {
+    return Model.placesBySection(state, "main").filter(function (place) {
+      return place.role !== "idareci" && place.role !== "anasinifi_sabah" && place.role !== "anasinifi_oglen";
+    });
   }
 
   function placeDistance(state, fromPlaceId, toPlaceId) {
-    const main = mainPlacesInOrder(state);
+    const main = dutyPlacesInOrder(state);
     const from = main.findIndex(function (p) { return p.id === fromPlaceId; });
     const to = main.findIndex(function (p) { return p.id === toPlaceId; });
     if (from < 0 || to < 0) return 999;
@@ -575,8 +577,24 @@
   }
 
   function targetMainPlace(state, cikisPlace) {
-    const main = mainPlacesInOrder(state);
-    return main.find(function (p) { return p.name === cikisPlace.name; }) || null;
+    return dutyPlacesInOrder(state).find(function (p) { return p.name === cikisPlace.name; }) || null;
+  }
+
+  function sameDayDutyPlace(state, ctx, teacherId, weekday) {
+    let dutyPlaceId = "";
+    dutyPlacesInOrder(state).forEach(function (mainPlace) {
+      if (ctx.getMainTeacher(weekday, mainPlace.id) === teacherId) dutyPlaceId = mainPlace.id;
+    });
+    return dutyPlaceId;
+  }
+
+  function rankCikisCandidates(candidates, targetId, state) {
+    return candidates.slice().sort(function (a, b) {
+      const left = placeDistance(state, a.dutyPlaceId, targetId);
+      const right = placeDistance(state, b.dutyPlaceId, targetId);
+      if (left !== right) return left - right;
+      return a.teacher.name.localeCompare(b.teacher.name, "tr");
+    });
   }
 
   function assignCikisFromMain(state, ctx) {
@@ -590,78 +608,89 @@
 
     WEEKDAYS.forEach(function (day) {
       const taken = {};
+      const candidates = [];
+      teachers.forEach(function (teacher) {
+        if (!teacher.ortaokul || !teacher.active || teacher.excluded) return;
+        const dutyPlaceId = sameDayDutyPlace(state, ctx, teacher.id, day.id);
+        if (!dutyPlaceId) return;
+        candidates.push({ teacher: teacher, dutyPlaceId: dutyPlaceId });
+      });
+
       cikisPlaces.forEach(function (cikisPlace) {
         const pinned = teachers.find(function (teacher) {
           return state.placePins[teacher.id] === cikisPlace.id && teacher.ortaokul && teacher.active && !teacher.excluded;
         });
-        if (pinned && !ctx.getCikisTeacher(day.id, cikisPlace.id)) {
+        const pinnedOnDuty = pinned && sameDayDutyPlace(state, ctx, pinned.id, day.id);
+        if (pinnedOnDuty && !ctx.getCikisTeacher(day.id, cikisPlace.id) && !taken[pinned.id]) {
           ctx.setCikisTeacher(day.id, cikisPlace, pinned);
         }
         const currentId = ctx.getCikisTeacher(day.id, cikisPlace.id);
         if (currentId) taken[currentId] = true;
       });
 
-      cikisPlaces.forEach(function (cikisPlace) {
+      const openPlaces = cikisPlaces.filter(function (cikisPlace) {
+        return !ctx.getCikisTeacher(day.id, cikisPlace.id);
+      });
+      const available = candidates.filter(function (candidate) { return !taken[candidate.teacher.id]; });
+      const gatePlace = openPlaces.find(function (place) { return place.name === "BAHÇE KAPI"; }) || null;
+      const katPlace = openPlaces.find(function (place) { return place.name === "KAT 2"; }) || null;
+      const gateTarget = gatePlace ? targetMainPlace(state, gatePlace) : null;
+      const katTarget = katPlace ? targetMainPlace(state, katPlace) : null;
+      if (gatePlace && !gateTarget) {
+        warnings.push(day.name + " / " + Model.placeLabel(gatePlace) + " için ana tabloda eşleşen yer yok.");
+      }
+      if (katPlace && !katTarget) {
+        warnings.push(day.name + " / " + Model.placeLabel(katPlace) + " için ana tabloda eşleşen yer yok.");
+      }
+
+      let gateChoice = null;
+      let katChoice = null;
+      if (gateTarget && katTarget && available.length) {
+        const gateRank = rankCikisCandidates(available, gateTarget.id, state);
+        const katRank = rankCikisCandidates(available, katTarget.id, state);
+        if (gateRank[0].teacher.id !== katRank[0].teacher.id) {
+          gateChoice = gateRank[0];
+          katChoice = katRank[0];
+        } else {
+          const only = gateRank[0];
+          const gateDistance = placeDistance(state, only.dutyPlaceId, gateTarget.id);
+          const katDistance = placeDistance(state, only.dutyPlaceId, katTarget.id);
+          if (katDistance < gateDistance) {
+            katChoice = only;
+            gateChoice = gateRank[1] || null;
+          } else {
+            gateChoice = only;
+            katChoice = katRank[1] || null;
+          }
+        }
+      } else if (gateTarget && available.length) {
+        gateChoice = rankCikisCandidates(available, gateTarget.id, state)[0];
+      } else if (katTarget && available.length) {
+        katChoice = rankCikisCandidates(available, katTarget.id, state)[0];
+      }
+
+      if (gatePlace && gateChoice) {
+        ctx.setCikisTeacher(day.id, gatePlace, gateChoice.teacher);
+        taken[gateChoice.teacher.id] = true;
+      }
+      if (katPlace && katChoice && !taken[katChoice.teacher.id]) {
+        ctx.setCikisTeacher(day.id, katPlace, katChoice.teacher);
+      }
+
+      openPlaces.forEach(function (cikisPlace) {
         if (ctx.getCikisTeacher(day.id, cikisPlace.id)) return;
+        if (cikisPlace === gatePlace || cikisPlace === katPlace) return;
         const target = targetMainPlace(state, cikisPlace);
         if (!target) {
           warnings.push(day.name + " / " + Model.placeLabel(cikisPlace) + " için ana tabloda eşleşen yer yok.");
           return;
         }
-        const candidates = [];
-        teachers.forEach(function (teacher) {
-          if (!teacher.ortaokul || !teacher.active || teacher.excluded) return;
-          if (taken[teacher.id]) return;
-          const pinPlace = state.placePins[teacher.id];
-          if (pinPlace && pinPlace !== cikisPlace.id) {
-            const pinned = places.find(function (p) { return p.id === pinPlace; });
-            if (pinned && pinned.section === "cikis") return;
-          }
-          let dutyPlaceId = "";
-          mainPlacesInOrder(state).forEach(function (mainPlace) {
-            if (ctx.getMainTeacher(day.id, mainPlace.id) === teacher.id) dutyPlaceId = mainPlace.id;
-          });
-          if (!dutyPlaceId) return;
-          candidates.push({
-            teacher: teacher,
-            distance: placeDistance(state, dutyPlaceId, target.id),
-            dutyPlaceId: dutyPlaceId,
-          });
-        });
-        candidates.sort(function (a, b) {
-          if (a.distance !== b.distance) return a.distance - b.distance;
-          return a.teacher.name.localeCompare(b.teacher.name, "tr");
-        });
-        if (!candidates.length) {
-          teachers.forEach(function (teacher) {
-            if (!teacher.ortaokul || !teacher.active || teacher.excluded) return;
-            if (taken[teacher.id]) return;
-            let dutyPlaceId = "";
-            let dutyDay = 0;
-            WEEKDAYS.forEach(function (dutyDayItem) {
-              mainPlacesInOrder(state).forEach(function (mainPlace) {
-                if (!dutyPlaceId && ctx.getMainTeacher(dutyDayItem.id, mainPlace.id) === teacher.id) {
-                  dutyPlaceId = mainPlace.id;
-                  dutyDay = dutyDayItem.id;
-                }
-              });
-            });
-            if (!dutyPlaceId) return;
-            candidates.push({
-              teacher: teacher,
-              distance: placeDistance(state, dutyPlaceId, target.id) + (dutyDay === day.id ? 0 : 10),
-              dutyPlaceId: dutyPlaceId,
-            });
-          });
-          candidates.sort(function (a, b) {
-            if (a.distance !== b.distance) return a.distance - b.distance;
-            return a.teacher.name.localeCompare(b.teacher.name, "tr");
-          });
-        }
-        if (!candidates.length) return;
-        const chosen = candidates[0].teacher;
-        ctx.setCikisTeacher(day.id, cikisPlace, chosen);
-        taken[chosen.id] = true;
+        const ranked = rankCikisCandidates(available.filter(function (candidate) {
+          return !taken[candidate.teacher.id];
+        }), target.id, state);
+        if (!ranked.length) return;
+        ctx.setCikisTeacher(day.id, cikisPlace, ranked[0].teacher);
+        taken[ranked[0].teacher.id] = true;
       });
     });
   }
