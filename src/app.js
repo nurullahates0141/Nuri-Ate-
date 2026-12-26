@@ -212,7 +212,7 @@
     const cikisCiftName = Boolean(
       teacher &&
       place.section === "cikis" &&
-      Scheduler.isWeekCiftTeacher(state, week, teacher.id)
+      Scheduler.isDayCiftTeacher(state, week, day.id, teacher.id)
     );
     const red = Boolean((cift && teacher) || (assignment && assignment.red && teacher && place.section !== "cikis") || cikisCiftName);
     return (

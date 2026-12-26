@@ -1001,15 +1001,20 @@
   }
 
   function isWeekCiftTeacher(state, week, teacherId) {
+    return isDayCiftTeacher(state, week, 0, teacherId);
+  }
+
+  function isDayCiftTeacher(state, week, weekday, teacherId) {
     if (!teacherId || !week) return false;
     const places = week.ciftPlaces || {};
     return Object.keys(places).some(function (key) {
       if (!places[key]) return false;
-      const weekday = Number(String(key).split(":")[0]);
+      const day = Number(String(key).split(":")[0]);
+      if (weekday && day !== Number(weekday)) return false;
       const placeId = String(key).split(":").slice(1).join(":");
-      if (!isCiftTrackedCell(week, weekday, placeId, state)) return false;
+      if (!isCiftTrackedCell(week, day, placeId, state)) return false;
       const assignment = (week.assignments || []).find(function (item) {
-        return item.weekday === weekday && item.placeId === placeId;
+        return item.weekday === day && item.placeId === placeId;
       });
       return Boolean(assignment && assignment.teacherId === teacherId);
     });
@@ -1235,6 +1240,7 @@
     histCount: histCount,
     isCiftCell: isCiftCell,
     isWeekCiftTeacher: isWeekCiftTeacher,
+    isDayCiftTeacher: isDayCiftTeacher,
     isCiftTrackedCell: isCiftTrackedCell,
     isCiftTrackPlace: isCiftTrackPlace,
     toggleCiftCell: toggleCiftCell,

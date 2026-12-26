@@ -354,12 +354,13 @@
       state.currentWeekStart = isoDate(mondayOf(new Date()));
     }
     dedupeTeachers(state);
-    if (state.weeks["2026-12-21"] && (!state.baseWeekRulesApplied || !state.baseWeekUserListApplied)) {
+    if (state.weeks["2026-12-21"] && (!state.baseWeekRulesApplied || !state.baseWeekUserListApplied || !state.baseWeekListRestored)) {
       const fresh = sampleState();
       state.weeks["2026-12-21"] = fresh.weeks["2026-12-21"];
       state.dayPins = Object.assign({}, fresh.dayPins, state.dayPins || {});
       state.baseWeekRulesApplied = true;
       state.baseWeekUserListApplied = true;
+      state.baseWeekListRestored = true;
     }
     if (!state.placePinsUserOwned) {
       state.placePins = {};
@@ -574,6 +575,7 @@
     state.sampleDayPinsApplied = true;
     state.baseWeekRulesApplied = true;
     state.baseWeekUserListApplied = true;
+    state.baseWeekListRestored = true;
     state.placePinsUserOwned = true;
     return state;
   }

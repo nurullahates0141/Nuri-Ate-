@@ -41,8 +41,8 @@
         assignment &&
         assignment.teacherId &&
         Scheduler &&
-        Scheduler.isWeekCiftTeacher &&
-        Scheduler.isWeekCiftTeacher(state, week, assignment.teacherId)
+        Scheduler.isDayCiftTeacher &&
+        Scheduler.isDayCiftTeacher(state, week, weekday, assignment.teacherId)
       );
       return { text: "", cift: false, tab: false, sampleRed: cikisCiftName };
     }
