@@ -1,5 +1,6 @@
 (function () {
   const Model = window.NobetModel;
+  const Calendar = window.NobetCalendar;
   const Scheduler = window.NobetScheduler;
   const Storage = window.NobetStorage;
 
@@ -191,7 +192,7 @@
 
   function cellHtml(day, place, map) {
     const week = currentWeek();
-    if (Model.isHolidayWeekday(state.currentWeekStart, day.id)) {
+    if (Model.isHolidayWeekday(state.currentWeekStart, day.id, state)) {
       return (
         '<td class="name-cell is-holiday" data-testid="sheet-cell-' +
         day.id +
@@ -571,6 +572,7 @@
     if (active !== $("syncKey")) $("syncKey").value = config.syncKey || "";
     if (active !== $("syncToken")) $("syncToken").value = config.syncToken || "";
     $("syncStatusText").textContent = config.lastSyncStatus || "";
+    renderCalendar();
 
     const teachers = uniqueTeachers(state.teachers).sort((a, b) => a.name.localeCompare(b.name, "tr"));
     $("settingsTeacherTable").querySelector("tbody").innerHTML = teachers
@@ -723,9 +725,61 @@
   }
 
   function loadSample() {
+    const calendar = state.workCalendar;
     state = Model.normalizeState(Model.sampleState());
+    if (calendar) state.workCalendar = calendar;
+    state = Model.normalizeState(state);
     persist();
     toast("Örnek çizelge yüklendi.");
+  }
+
+  function renderCalendar() {
+    const status = $("calendarStatus");
+    const list = $("calendarList");
+    if (!status || !list) return;
+    const calendar = state.workCalendar;
+    if (!calendar) {
+      status.textContent = "İş takvimi yüklenmedi. 1 Ocak ve diğer sabit resmi tatiller geçerlidir.";
+      list.innerHTML = "";
+      return;
+    }
+    status.textContent = (calendar.fileName || "İş takvimi") + " yüklendi. " + calendar.closedDates.length + " iş günü tatil.";
+    list.innerHTML = (calendar.entries || []).map((entry) => {
+      const kind = entry.kind === "ara" ? "Ara tatil" : entry.kind === "yariyil" ? "Yarıyıl tatili" : entry.kind === "arife" ? "Arife" : "Resmi tatil";
+      const span = entry.start === entry.end ? entry.start : entry.start + " – " + entry.end;
+      return "<li>" + escapeHtml(kind + ": " + span + (entry.label ? " · " + entry.label : "")) + "</li>";
+    }).join("");
+  }
+
+  async function applyCalendar(calendar) {
+    state.workCalendar = calendar;
+    state = Model.normalizeState(state);
+    const stay = state.currentWeekStart;
+    const starts = createdWeekStarts().filter((weekStart) => weekStart !== "2026-12-21").sort();
+    for (let i = 0; i < starts.length; i += 1) {
+      setWeekStart(starts[i]);
+      await generate(starts[i], { silent: true });
+    }
+    setWeekStart(stay);
+    persist();
+    render();
+  }
+
+  async function uploadCalendar() {
+    const input = $("calendarFile");
+    const file = input && input.files && input.files[0];
+    if (!file) {
+      toast("Önce iş takvimi dosyasını seçin.");
+      return;
+    }
+    try {
+      const buffer = await file.arrayBuffer();
+      const calendar = await Calendar.parseCalendarFile(file.name, new Uint8Array(buffer));
+      await applyCalendar(calendar);
+      toast("İş takvimi yüklendi.");
+    } catch (err) {
+      toast(err && err.message ? err.message : "İş takvimi okunamadı.");
+    }
   }
 
   async function generate(weekStart, options) {
@@ -761,13 +815,14 @@
         })
       );
     });
-    week.assignments = (week.assignments || []).filter((assignment) => !Model.isHolidayWeekday(state.currentWeekStart, assignment.weekday));
+    week.assignments = (week.assignments || []).filter((assignment) => !Model.isHolidayWeekday(state.currentWeekStart, assignment.weekday, state));
     Object.keys(week.ciftPlaces || {}).forEach((cellKey) => {
-      if (Model.isHolidayWeekday(state.currentWeekStart, Number(String(cellKey).split(":")[0]))) delete week.ciftPlaces[cellKey];
+      if (Model.isHolidayWeekday(state.currentWeekStart, Number(String(cellKey).split(":")[0]), state)) delete week.ciftPlaces[cellKey];
     });
     week.generatedAt = new Date().toISOString();
     persist();
-    if (!week.assignments.length) {
+    const allHoliday = Model.WEEKDAYS.every((day) => Model.isHolidayWeekday(state.currentWeekStart, day.id, state));
+    if (!week.assignments.length && !allHoliday) {
       if (!silent) toast("Çizelge doldurulamadı.");
       return false;
     }
@@ -928,7 +983,7 @@
         return;
       }
       const weekday = Number(cell.dataset.weekday);
-      if (Model.isHolidayWeekday(state.currentWeekStart, weekday)) {
+      if (Model.isHolidayWeekday(state.currentWeekStart, weekday, state)) {
         toast("Resmi tatil gününe nöbet yazılmaz.");
         return;
       }
@@ -937,6 +992,7 @@
         return;
       }
       const on = Scheduler.toggleCiftCell(week, weekday, placeId, state);
+      Scheduler.refreshCikis(state, state.currentWeekStart, weekday);
       persist();
       toast(on ? "Hücre çift nöbet yeri oldu." : "Çift nöbet yeri kaldırıldı.");
     });
@@ -955,9 +1011,16 @@
       btn.addEventListener("click", () => setTab(btn.dataset.tab));
     });
 
-    $("btnPrevWeek").addEventListener("click", () => {
-      setWeekStart(Model.addDays(Model.mondayOf(state.currentWeekStart), -7));
+    $("btnPrevWeek").addEventListener("click", async () => {
+      const prev = Model.isoDate(Model.addDays(Model.mondayOf(state.currentWeekStart), -7));
+      setWeekStart(prev);
+      const week = currentWeek();
+      if (!weekIsCreated(week)) {
+        await generate();
+        return;
+      }
       persist();
+      render();
     });
     $("btnNextWeek").addEventListener("click", async () => {
       const next = Model.isoDate(Model.addDays(Model.mondayOf(state.currentWeekStart), 7));
@@ -1004,10 +1067,11 @@
       persist();
       toast(label + " silindi.");
     });
-    $("weekList").addEventListener("click", (event) => {
+    $("weekList").addEventListener("click", async (event) => {
       const button = event.target.closest("button[data-week]");
       if (!button) return;
       setWeekStart(button.dataset.week);
+      await fillEmptyEarlierWeek();
       persist();
     });
     $("btnSampleWeek").addEventListener("click", () => {
@@ -1258,6 +1322,21 @@
       }
       persist();
     });
+    $("btnCalendarUpload").addEventListener("click", () => {
+      uploadCalendar();
+    });
+    $("calendarFile").addEventListener("change", () => {
+      if ($("calendarFile").files && $("calendarFile").files[0]) uploadCalendar();
+    });
+    $("btnCalendarClear").addEventListener("click", async () => {
+      if (!state.workCalendar) {
+        toast("Yüklü iş takvimi yok.");
+        return;
+      }
+      await applyCalendar(null);
+      if ($("calendarFile")) $("calendarFile").value = "";
+      toast("İş takvimi kaldırıldı. Sabit resmi tatiller geçerlidir.");
+    });
     $("btnSampleSettings").addEventListener("click", () => {
       if (state.teachers.length && !window.confirm("Mevcut kayıt örnek çizelgeyle değiştirilsin mi?")) return;
       loadSample();
@@ -1296,17 +1375,17 @@
     const week = state.weeks[weekStart];
     if (!weekIsCreated(week) || weekStart === "2026-12-21") return false;
     const mainPlaces = ["yer_bahce_kapi", "yer_bahce_ust", "yer_kat_zemin", "yer_kat_1", "yer_kat_2"];
-    const holidayDuty = (week.assignments || []).some((item) => Model.isHolidayWeekday(weekStart, item.weekday));
+    const holidayDuty = (week.assignments || []).some((item) => Model.isHolidayWeekday(weekStart, item.weekday, state));
     if (holidayDuty) return true;
     const missingPin = state.teachers.some((teacher) => {
       const pin = Number(state.dayPins[teacher.id] || 0);
       if (!pin || teacher.group !== "ogretmen" || teacher.excluded || !teacher.active) return false;
-      if (Model.isHolidayWeekday(weekStart, pin)) return false;
+      if (Model.isHolidayWeekday(weekStart, pin, state)) return false;
       return !(week.assignments || []).some((item) => item.teacherId === teacher.id && item.weekday === pin && mainPlaces.includes(item.placeId));
     });
     if (missingPin) return true;
     return Model.WEEKDAYS.some((day) => {
-      if (Model.isHolidayWeekday(weekStart, day.id)) return false;
+      if (Model.isHolidayWeekday(weekStart, day.id, state)) return false;
       return mainPlaces.some((placeId) => {
         if (week.ciftPlaces && week.ciftPlaces[day.id + ":" + placeId]) return false;
         return !(week.assignments || []).some((item) => item.weekday === day.id && item.placeId === placeId);
@@ -1325,6 +1404,14 @@
     setWeekStart(stay);
   }
 
+  async function fillEmptyEarlierWeek() {
+    const week = currentWeek();
+    if (weekIsCreated(week)) return;
+    const later = createdWeekStarts().some((key) => key > state.currentWeekStart);
+    if (!later) return;
+    await generate(state.currentWeekStart, { silent: true });
+  }
+
   async function boot() {
     const saved = await Storage.loadState();
     const savedConfig = await Storage.loadConfig();
@@ -1332,6 +1419,7 @@
     config = Object.assign(Model.emptyConfig(), savedConfig || {});
     bind();
     await repairSavedWeeks();
+    await fillEmptyEarlierWeek();
     render();
     await Storage.saveState(state);
     await autoCreateEndedWeeks();

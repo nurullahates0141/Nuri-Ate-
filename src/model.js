@@ -165,6 +165,7 @@
       dayPins: {},
       weeks: {},
       currentWeekStart: isoDate(mondayOf(new Date())),
+      workCalendar: null,
     };
   }
 
@@ -305,6 +306,7 @@
     state.dayPins = state.dayPins && typeof state.dayPins === "object" ? state.dayPins : {};
     state.sampleDayPinsApplied = Boolean(state.sampleDayPinsApplied);
     state.weeks = state.weeks && typeof state.weeks === "object" ? state.weeks : {};
+    state.workCalendar = normalizeWorkCalendar(state.workCalendar);
     Object.keys(state.weeks).forEach(function (key) {
       const week = state.weeks[key] || {};
       week.weekStart = week.weekStart || key;
@@ -334,11 +336,11 @@
       });
       week.keepSampleExits = key === "2026-12-21" && week.generatedAt === "2026-12-21T08:00:00.000Z";
       week.assignments = week.assignments.filter(function (assignment) {
-        return !isHolidayWeekday(key, assignment.weekday);
+        return !isHolidayWeekday(key, assignment.weekday, state);
       });
       Object.keys(week.ciftPlaces).forEach(function (cellKey) {
         const weekday = Number(String(cellKey).split(":")[0]);
-        if (isHolidayWeekday(key, weekday)) delete week.ciftPlaces[cellKey];
+        if (isHolidayWeekday(key, weekday, state)) delete week.ciftPlaces[cellKey];
       });
       state.weeks[key] = week;
     });
@@ -420,8 +422,16 @@
     2028: ["2028-02-26", "2028-02-27", "2028-02-28", "2028-05-05", "2028-05-06", "2028-05-07", "2028-05-08"],
   };
 
-  function isOfficialHoliday(iso) {
+  function calendarClosedDates(state) {
+    const calendar = state && state.workCalendar;
+    if (!calendar || !Array.isArray(calendar.closedDates) || !calendar.closedDates.length) return null;
+    return calendar.closedDates;
+  }
+
+  function isOfficialHoliday(iso, state) {
     const value = String(iso || "");
+    const closed = calendarClosedDates(state);
+    if (closed) return closed.indexOf(value) >= 0;
     const parts = value.split("-").map(Number);
     const year = parts[0];
     const month = parts[1];
@@ -438,8 +448,22 @@
     return religious.indexOf(value) >= 0;
   }
 
-  function isHolidayWeekday(weekStart, weekday) {
-    return isOfficialHoliday(dateForWeekday(weekStart, weekday));
+  function isHolidayWeekday(weekStart, weekday, state) {
+    return isOfficialHoliday(dateForWeekday(weekStart, weekday), state);
+  }
+
+  function normalizeWorkCalendar(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const closedDates = Array.isArray(raw.closedDates)
+      ? raw.closedDates.map(function (item) { return String(item || ""); }).filter(function (item) { return /^\d{4}-\d{2}-\d{2}$/.test(item); })
+      : [];
+    if (!closedDates.length) return null;
+    return {
+      fileName: String(raw.fileName || ""),
+      entries: Array.isArray(raw.entries) ? raw.entries : [],
+      closedDates: closedDates,
+      kinds: raw.kinds && typeof raw.kinds === "object" ? raw.kinds : {},
+    };
   }
 
   function cellKey(weekday, placeId) {
@@ -627,6 +651,7 @@
     dateForWeekday: dateForWeekday,
     isOfficialHoliday: isOfficialHoliday,
     isHolidayWeekday: isHolidayWeekday,
+    normalizeWorkCalendar: normalizeWorkCalendar,
     cellKey: cellKey,
     poolTeachers: poolTeachers,
     placesBySection: placesBySection,

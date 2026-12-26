@@ -235,6 +235,19 @@
               </label>
             </div>
             <div class="card">
+              <h2>İş takvimi</h2>
+              <p class="muted">Excel (.xlsx) veya CSV yükleyin. Resmi tatil, ara tatil ve yarıyıl tatili günleri çizelgede boş kalır ve Resmi tatil yazar. Arife yarım günü nöbet günü kalır. Takvim yoksa 1 Ocak ve diğer sabit resmi tatiller geçerlidir.</p>
+              <label>İş takvimi dosyası
+                <input id="calendarFile" data-testid="calendar-file" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+              </label>
+              <div class="form-actions wrap">
+                <button type="button" class="btn" id="btnCalendarUpload" data-testid="btn-calendar-upload">İş takvimini yükle</button>
+                <button type="button" class="btn ghost" id="btnCalendarClear" data-testid="btn-calendar-clear">Takvimi kaldır</button>
+              </div>
+              <p id="calendarStatus" class="muted" data-testid="calendar-status">İş takvimi yüklenmedi.</p>
+              <ul id="calendarList" class="chip-list" data-testid="calendar-list"></ul>
+            </div>
+            <div class="card">
               <h2>Nöbet yerleri</h2>
               <p class="muted">Yeni yer ana tabloya satır ekler. ÇIKIŞ satırları BAHÇE KAPI ve KAT 2 olarak kalır.</p>
               <form id="placeForm" class="inline-form">
@@ -307,6 +320,7 @@
     <div id="toast" class="toast hidden" role="status"></div>
 
     <script src="model.js"></script>
+    <script src="calendar.js"></script>
     <script src="scheduler.js"></script>
     <script src="storage.js"></script>
     <script src="export-sheet.js"></script>

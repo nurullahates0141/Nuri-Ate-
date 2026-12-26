@@ -43,6 +43,8 @@ button { cursor: pointer; }
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .settings-grid .card { display: flex; flex-direction: column; gap: 10px; }
 .settings-grid h2 { margin: 0; font-size: 18px; }
+#calendarList { margin: 0; padding-left: 18px; }
+#calendarFile { display: block; margin-top: 6px; }
 textarea {
   border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: white; resize: vertical;
 }

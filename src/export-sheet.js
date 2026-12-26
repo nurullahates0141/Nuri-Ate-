@@ -20,7 +20,7 @@
 
   function cellText(state, week, weekday, placeId) {
     const Model = root.NobetModel;
-    if (Model.isHolidayWeekday && week && Model.isHolidayWeekday(week.weekStart || state.currentWeekStart, weekday)) {
+    if (Model.isHolidayWeekday && week && Model.isHolidayWeekday(week.weekStart || state.currentWeekStart, weekday, state)) {
       return "Resmi tatil";
     }
     const assignment = assignmentOf(week, weekday, placeId);
@@ -400,7 +400,7 @@
         cellX += colW[0];
         days.forEach(function (day, index) {
           const mark = cellMark(state, week, day.id, place.id);
-          const holiday = Model.isHolidayWeekday && Model.isHolidayWeekday(week.weekStart || state.currentWeekStart, day.id);
+          const holiday = Model.isHolidayWeekday && Model.isHolidayWeekday(week.weekStart || state.currentWeekStart, day.id, state);
           const fill = holiday ? "#f3efe6" : mark.tab ? "#f4c7c3" : mark.cift && section !== "cikis" ? "#c6efce" : section === "cikis" ? "#fff8dc" : "#ffffff";
           const named = Boolean(cellText(state, week, day.id, place.id));
           const color = holiday ? "#5c5346" : mark.tab ? "#7a1212" : (mark.cift || mark.sampleRed) && named ? "#ff0000" : "#222222";
