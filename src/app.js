@@ -198,7 +198,7 @@
   function cellHtml(day, place, map) {
     const week = currentWeek();
     const assignment = assignmentOf(map, day.id, place.id);
-    if (Model.isHolidayWeekday(state.currentWeekStart, day.id, state) && !(assignment && assignment.teacherId)) {
+    if (Model.holidayBlocksDuty(state.currentWeekStart, day.id, state) && !(assignment && assignment.teacherId)) {
       return (
         '<td class="name-cell is-holiday" data-testid="sheet-cell-' +
         day.id +
@@ -638,6 +638,8 @@
       .join("");
 
     const places = state.places.slice().sort((a, b) => a.order - b.order);
+    renderDutyRules();
+
     $("settingsPinTable").querySelector("tbody").innerHTML = teachers
       .map((t) => {
         const placeOptions =
@@ -665,11 +667,107 @@
       .join("");
   }
 
+  function dayNameInputs(prefix, names) {
+    return Model.WEEKDAYS.map((day) => {
+      return (
+        "<label>" +
+        day.name +
+        '<input data-rule-day="' +
+        prefix +
+        "-" +
+        day.id +
+        '" data-testid="rule-' +
+        prefix +
+        "-" +
+        day.id +
+        '" type="text" maxlength="60" value="' +
+        escapeHtml(names[day.id] || "") +
+        '" /></label>'
+      );
+    }).join("");
+  }
+
+  function renderDutyRules() {
+    if (!$("ruleAdminFirst")) return;
+    const rules = Model.dutyRulesOf(state);
+    const active = document.activeElement;
+    if (active !== $("ruleAdminFirst")) $("ruleAdminFirst").value = rules.adminFirst;
+    if (active !== $("ruleAdminSecond")) $("ruleAdminSecond").value = rules.adminSecond;
+    $("ruleAdminAlternateDays").checked = rules.adminAlternateDays;
+    $("ruleAdminAlternateWeeks").checked = rules.adminAlternateWeeks;
+    if (!$("ruleMorningDays").contains(active)) $("ruleMorningDays").innerHTML = dayNameInputs("morning", rules.morningNames);
+    $("ruleMorningRotate").checked = rules.morningRotate;
+    if (!$("ruleAfternoonDays").contains(active)) $("ruleAfternoonDays").innerHTML = dayNameInputs("afternoon", rules.afternoonNames);
+    $("ruleAfternoonRotate").checked = rules.afternoonRotate;
+    if (active !== $("rulePlaceOrder")) $("rulePlaceOrder").value = rules.placeOrder.join("\n");
+    $("rulePlaceRotate").checked = rules.placeRotate;
+    $("ruleFixedDays").checked = rules.fixedDays;
+    if (!$("ruleCiftDays").contains(active)) {
+      $("ruleCiftDays").innerHTML = Model.WEEKDAYS.map((day) => {
+        return (
+          '<label class="check"><input type="checkbox" data-rule-cift-day="' +
+          day.id +
+          '" data-testid="rule-cift-day-' +
+          day.id +
+          '"' +
+          (rules.ciftDays.indexOf(day.id) >= 0 ? " checked" : "") +
+          " /> " +
+          day.name +
+          "</label>"
+        );
+      }).join("");
+    }
+    $("ruleCiftPlaceRotate").checked = rules.ciftPlaceRotate;
+    $("ruleCiftRound").checked = rules.ciftRound;
+    $("ruleExitProximity").checked = rules.exitProximity;
+    $("ruleHolidayEmpty").checked = rules.holidayEmpty;
+    $("ruleHolidayKeepPlaces").checked = rules.holidayKeepPlaces;
+    $("ruleFridayAutoWeek").checked = rules.fridayAutoWeek;
+  }
+
+  function readDayNames(prefix) {
+    const names = {};
+    Model.WEEKDAYS.forEach((day) => {
+      const field = document.querySelector('[data-rule-day="' + prefix + "-" + day.id + '"]');
+      names[day.id] = field ? field.value : "";
+    });
+    return names;
+  }
+
+  function applyDutyRules() {
+    if (!$("ruleAdminFirst")) return;
+    const ciftDays = [];
+    document.querySelectorAll("[data-rule-cift-day]").forEach((field) => {
+      if (field.checked) ciftDays.push(Number(field.getAttribute("data-rule-cift-day")));
+    });
+    state.dutyRules = Model.normalizeDutyRules({
+      adminFirst: $("ruleAdminFirst").value,
+      adminSecond: $("ruleAdminSecond").value,
+      adminAlternateDays: $("ruleAdminAlternateDays").checked,
+      adminAlternateWeeks: $("ruleAdminAlternateWeeks").checked,
+      morningNames: readDayNames("morning"),
+      morningRotate: $("ruleMorningRotate").checked,
+      afternoonNames: readDayNames("afternoon"),
+      afternoonRotate: $("ruleAfternoonRotate").checked,
+      placeOrder: $("rulePlaceOrder").value,
+      placeRotate: $("rulePlaceRotate").checked,
+      fixedDays: $("ruleFixedDays").checked,
+      ciftDays: ciftDays,
+      ciftPlaceRotate: $("ruleCiftPlaceRotate").checked,
+      ciftRound: $("ruleCiftRound").checked,
+      exitProximity: $("ruleExitProximity").checked,
+      holidayEmpty: $("ruleHolidayEmpty").checked,
+      holidayKeepPlaces: $("ruleHolidayKeepPlaces").checked,
+      fridayAutoWeek: $("ruleFridayAutoWeek").checked,
+    });
+  }
+
   function applySettingsFields() {
     state.schoolName = $("schoolNameInput").value.trim() || "Okul Nöbet Çizelgesi";
     state.principalName = $("principalNameInput").value.trim() || "Oktay ŞİRİN";
     state.principalTitle = $("principalTitleInput").value.trim() || "Okul Müdürü";
     state.instructions = [1, 2, 3, 4].map((n) => $("instruction" + n).value.trim());
+    applyDutyRules();
     config.workerUrl = $("workerUrl").value.trim();
     config.syncKey = $("syncKey").value.trim();
     config.syncToken = $("syncToken").value.trim();
@@ -844,13 +942,13 @@
         })
       );
     });
-    week.assignments = (week.assignments || []).filter((assignment) => !Model.isHolidayWeekday(state.currentWeekStart, assignment.weekday, state));
+    week.assignments = (week.assignments || []).filter((assignment) => !Model.holidayBlocksDuty(state.currentWeekStart, assignment.weekday, state));
     Object.keys(week.ciftPlaces || {}).forEach((cellKey) => {
-      if (Model.isHolidayWeekday(state.currentWeekStart, Number(String(cellKey).split(":")[0]), state)) delete week.ciftPlaces[cellKey];
+      if (Model.holidayBlocksDuty(state.currentWeekStart, Number(String(cellKey).split(":")[0]), state)) delete week.ciftPlaces[cellKey];
     });
     week.generatedAt = new Date().toISOString();
     persist();
-    const allHoliday = Model.WEEKDAYS.every((day) => Model.isHolidayWeekday(state.currentWeekStart, day.id, state));
+    const allHoliday = Model.WEEKDAYS.every((day) => Model.holidayBlocksDuty(state.currentWeekStart, day.id, state));
     if (!week.assignments.length && !allHoliday) {
       if (!silent) toast("Çizelge doldurulamadı.");
       return false;
@@ -1019,7 +1117,7 @@
         return;
       }
       const weekday = Number(cell.dataset.weekday);
-      if (Model.isHolidayWeekday(state.currentWeekStart, weekday, state)) {
+      if (Model.holidayBlocksDuty(state.currentWeekStart, weekday, state)) {
         toast("Resmi tatil gününe nöbet yazılmaz.");
         return;
       }
@@ -1334,6 +1432,11 @@
         applySettingsFields();
         persist();
       });
+    });
+    $("panel-ayarlar").addEventListener("change", (event) => {
+      if (!event.target.closest(".rules-card")) return;
+      applySettingsFields();
+      persist();
     });
     $("settingsTeacherTable").addEventListener("change", (event) => {
       const groupId = event.target.getAttribute("data-settings-group");

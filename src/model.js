@@ -122,7 +122,99 @@
     return Boolean(week && ((week.assignments && week.assignments.length) || week.generatedAt));
   }
 
+  function defaultDutyRules() {
+    return {
+      adminFirst: "FATMA KOÇ",
+      adminSecond: "NURULLAH ATEŞ",
+      adminAlternateDays: true,
+      adminAlternateWeeks: true,
+      morningNames: {
+        1: "ESMANUR ÇALIŞKAN",
+        2: "VİLDAN KILIÇ",
+        3: "ZEYNEP B. EMREM",
+        4: "ESMANUR ÇALIŞKAN",
+        5: "VİLDAN KILIÇ",
+      },
+      morningRotate: false,
+      afternoonNames: {
+        1: "ESANUR EMREM",
+        2: "ZEYNEP E. SEVİMLİ",
+        3: "AYŞENUR Y. TURGUT",
+        4: "ESANUR EMREM",
+        5: "ZEYNEP E. SEVİMLİ",
+      },
+      afternoonRotate: true,
+      placeOrder: ["BAHÇE KAPI", "BAHÇE ÜST", "KAT ZEMİN", "KAT 1", "KAT 2"],
+      placeRotate: true,
+      fixedDays: true,
+      ciftDays: [2, 4, 5],
+      ciftPlaceRotate: true,
+      ciftRound: true,
+      exitProximity: true,
+      holidayEmpty: true,
+      holidayKeepPlaces: true,
+      fridayAutoWeek: true,
+    };
+  }
+
+  function cleanRuleName(value, fallback) {
+    const text = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
+    return text || fallback;
+  }
+
+  function normalizeDayNames(raw, fallback) {
+    const source = raw && typeof raw === "object" ? raw : {};
+    const names = {};
+    for (let day = 1; day <= 5; day += 1) {
+      names[day] = cleanRuleName(source[day] != null ? source[day] : source[String(day)], fallback[day]);
+    }
+    return names;
+  }
+
+  function normalizeDutyRules(raw) {
+    const base = defaultDutyRules();
+    if (!raw || typeof raw !== "object") return base;
+    const ciftDays = Array.isArray(raw.ciftDays)
+      ? raw.ciftDays.map(Number).filter(function (day, index, list) {
+          return day >= 1 && day <= 5 && list.indexOf(day) === index;
+        }).sort(function (a, b) { return a - b; })
+      : base.ciftDays.slice();
+    const placeOrder = Array.isArray(raw.placeOrder)
+      ? raw.placeOrder.map(function (name) { return cleanRuleName(name, ""); }).filter(Boolean)
+      : String(raw.placeOrder || "").split(/\n|,/).map(function (name) { return cleanRuleName(name, ""); }).filter(Boolean);
+    return {
+      adminFirst: cleanRuleName(raw.adminFirst, base.adminFirst),
+      adminSecond: cleanRuleName(raw.adminSecond, base.adminSecond),
+      adminAlternateDays: raw.adminAlternateDays !== false,
+      adminAlternateWeeks: raw.adminAlternateWeeks !== false,
+      morningNames: normalizeDayNames(raw.morningNames, base.morningNames),
+      morningRotate: Boolean(raw.morningRotate),
+      afternoonNames: normalizeDayNames(raw.afternoonNames, base.afternoonNames),
+      afternoonRotate: raw.afternoonRotate !== false,
+      placeOrder: placeOrder.length ? placeOrder : base.placeOrder.slice(),
+      placeRotate: raw.placeRotate !== false,
+      fixedDays: raw.fixedDays !== false,
+      ciftDays: ciftDays.length ? ciftDays : base.ciftDays.slice(),
+      ciftPlaceRotate: raw.ciftPlaceRotate !== false,
+      ciftRound: raw.ciftRound !== false,
+      exitProximity: raw.exitProximity !== false,
+      holidayEmpty: raw.holidayEmpty !== false,
+      holidayKeepPlaces: raw.holidayKeepPlaces !== false,
+      fridayAutoWeek: raw.fridayAutoWeek !== false,
+    };
+  }
+
+  function dutyRulesOf(state) {
+    return normalizeDutyRules(state && state.dutyRules);
+  }
+
+  function holidayBlocksDuty(weekStart, weekday, state) {
+    if (!dutyRulesOf(state).holidayEmpty) return false;
+    return isHolidayWeekday(weekStart, weekday, state);
+  }
+
   function weeksDueForAutoCreate(state, today) {
+    if (!dutyRulesOf(state).fridayAutoWeek) return [];
     const weeks = (state && state.weeks) || {};
     const created = Object.keys(weeks).filter(function (key) { return weekIsCreated(weeks[key]); }).sort();
     if (!created.length) return [];
@@ -209,6 +301,7 @@
       weeks: {},
       currentWeekStart: isoDate(mondayOf(new Date())),
       workCalendar: null,
+      dutyRules: defaultDutyRules(),
     };
   }
 
@@ -350,6 +443,7 @@
     state.sampleDayPinsApplied = Boolean(state.sampleDayPinsApplied);
     state.weeks = state.weeks && typeof state.weeks === "object" ? state.weeks : {};
     state.workCalendar = normalizeWorkCalendar(state.workCalendar);
+    state.dutyRules = normalizeDutyRules(state.dutyRules);
     Object.keys(state.weeks).forEach(function (key) {
       const week = state.weeks[key] || {};
       week.weekStart = week.weekStart || key;
@@ -684,6 +778,10 @@
     schoolYearLabel: schoolYearLabel,
     formatNowLabel: formatNowLabel,
     weeksDueForAutoCreate: weeksDueForAutoCreate,
+    defaultDutyRules: defaultDutyRules,
+    normalizeDutyRules: normalizeDutyRules,
+    dutyRulesOf: dutyRulesOf,
+    holidayBlocksDuty: holidayBlocksDuty,
     monthTabLabel: monthTabLabel,
     monthTabKey: monthTabKey,
     weekLabel: weekLabel,

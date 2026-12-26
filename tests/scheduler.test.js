@@ -1225,6 +1225,31 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(saved.ciftPlaces["2:yer_bahce_ust"], true);
     assert.equal(reopened.weeks["2026-12-21"].assignments.length, 44);
   });
+
+  it("nöbet kuralları bugünkü varsayılanları tutar ve yeni haftayı etkiler", () => {
+    const state = Model.sampleState();
+    const rules = Model.dutyRulesOf(state);
+    assert.equal(rules.adminFirst, "FATMA KOÇ");
+    assert.equal(rules.adminSecond, "NURULLAH ATEŞ");
+    assert.equal(rules.morningNames[1], "ESMANUR ÇALIŞKAN");
+    assert.equal(rules.afternoonNames[1], "ESANUR EMREM");
+    assert.deepEqual(rules.placeOrder, ["BAHÇE KAPI", "BAHÇE ÜST", "KAT ZEMİN", "KAT 1", "KAT 2"]);
+    assert.deepEqual(rules.ciftDays, [2, 4, 5]);
+    assert.equal(rules.fridayAutoWeek, true);
+    const savedMorning = state.weeks["2026-12-21"].assignments.find((item) => item.weekday === 1 && item.placeId === "yer_ana_sabah");
+    state.dutyRules = Model.normalizeDutyRules(Object.assign({}, rules, {
+      morningNames: Object.assign({}, rules.morningNames, { 1: "VİLDAN KILIÇ" }),
+      fridayAutoWeek: false,
+    }));
+    const generated = Scheduler.generateWeek(state, "2026-12-28");
+    const mondayMorning = generated.assignments.find((item) => item.weekday === 1 && item.placeId === "yer_ana_sabah");
+    const vildan = state.teachers.find((teacher) => teacher.name === "VİLDAN KILIÇ");
+    const esmanur = state.teachers.find((teacher) => teacher.name === "ESMANUR ÇALIŞKAN");
+    assert.equal(mondayMorning.teacherId, vildan.id);
+    assert.equal(savedMorning.teacherId, esmanur.id);
+    assert.equal(state.weeks["2026-12-21"].assignments.find((item) => item.weekday === 1 && item.placeId === "yer_ana_sabah").teacherId, esmanur.id);
+    assert.deepEqual(Model.weeksDueForAutoCreate(state, "2026-12-26"), []);
+  });
 });
 
 function textPdf(lines) {

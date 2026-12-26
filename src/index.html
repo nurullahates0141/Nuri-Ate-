@@ -289,6 +289,39 @@
                 </table>
               </div>
             </div>
+            <div class="card rules-card">
+              <h2>Nöbet kuralları</h2>
+              <p class="muted">Bugünkü okul kuralları yazılıdır. Kaydedince kayıtlı haftalar aynı kalır. Değişen kural yalnızca yeni oluşturulan haftalarda işler.</p>
+              <div class="rules-grid">
+                <label>İdareci 1
+                  <input id="ruleAdminFirst" data-testid="rule-admin-first" type="text" maxlength="60" />
+                </label>
+                <label>İdareci 2
+                  <input id="ruleAdminSecond" data-testid="rule-admin-second" type="text" maxlength="60" />
+                </label>
+              </div>
+              <label class="check"><input id="ruleAdminAlternateDays" data-testid="rule-admin-days" type="checkbox" /> İdareciler gün gün yer değiştirir</label>
+              <label class="check"><input id="ruleAdminAlternateWeeks" data-testid="rule-admin-weeks" type="checkbox" /> Bir hafta birinci idareciyle başladıysa sonraki hafta ikinci idareciyle başlar</label>
+              <h3>Anasınıfı sabah</h3>
+              <div class="rules-days" id="ruleMorningDays" data-testid="rule-morning-days"></div>
+              <label class="check"><input id="ruleMorningRotate" data-testid="rule-morning-rotate" type="checkbox" /> Anasınıfı sabah her hafta bir gün sağa kayar</label>
+              <h3>Anasınıfı öğlen</h3>
+              <div class="rules-days" id="ruleAfternoonDays" data-testid="rule-afternoon-days"></div>
+              <label class="check"><input id="ruleAfternoonRotate" data-testid="rule-afternoon-rotate" type="checkbox" /> Anasınıfı öğlen her hafta bir gün sağa kayar; Cuma sonraki haftanın Pazartesi gününe geçer</label>
+              <label>Yer sırası
+                <textarea id="rulePlaceOrder" data-testid="rule-place-order" rows="5"></textarea>
+              </label>
+              <label class="check"><input id="rulePlaceRotate" data-testid="rule-place-rotate" type="checkbox" /> Yeni haftada ana yer bu sırayla bir adım döner</label>
+              <label class="check"><input id="ruleFixedDays" data-testid="rule-fixed-days" type="checkbox" /> Sabit gün kuralı: öğretmen olağan nöbet gününde kalır. Kişi bazlı sabit gün Sabitleme bölümündedir</label>
+              <h3>Çift nöbet günleri</h3>
+              <div class="rules-days" id="ruleCiftDays" data-testid="rule-cift-days"></div>
+              <label class="check"><input id="ruleCiftPlaceRotate" data-testid="rule-cift-rotate" type="checkbox" /> Yeni haftada yeşil çift nöbet yeri bir adım döner</label>
+              <label class="check"><input id="ruleCiftRound" data-testid="rule-cift-round" type="checkbox" /> Çift tur kuralı: bir tur bitmeden o turu tamamlayan öğretmenler listede görünmez</label>
+              <label class="check"><input id="ruleExitProximity" data-testid="rule-exit-proximity" type="checkbox" /> Çıkış yakınlık kuralı: BAHÇE KAPI’ya yakın olan ÇIKIŞ BAHÇE KAPI’ya, KAT 2’ye yakın olan ÇIKIŞ KAT 2’ye yazılır</label>
+              <label class="check"><input id="ruleHolidayEmpty" data-testid="rule-holiday-empty" type="checkbox" /> Resmi tatil gününde hücreler boş kalır ve Resmi tatil yazar</label>
+              <label class="check"><input id="ruleHolidayKeepPlaces" data-testid="rule-holiday-keep" type="checkbox" /> Resmi tatil gününde yer döngüsü durur; döngü sonraki iş gününde işler</label>
+              <label class="check"><input id="ruleFridayAutoWeek" data-testid="rule-friday-auto" type="checkbox" /> Haftanın Cuma günü gelince sonraki hafta yoksa kendiliğinden oluşur</label>
+            </div>
             <div class="card">
               <h2>Senkron ve yedek</h2>
               <p class="muted">Uygulama önce bu bilgisayara kaydeder. Cloudflare bilgisi yoksa tam çevrimdışı çalışır. Jeton yalnızca bu cihazda tutulur.</p>

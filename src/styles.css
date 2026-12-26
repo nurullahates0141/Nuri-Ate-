@@ -44,6 +44,12 @@ button { cursor: pointer; }
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .settings-grid .card { display: flex; flex-direction: column; gap: 10px; }
 .settings-grid h2 { margin: 0; font-size: 18px; }
+.rules-card { grid-column: 1 / -1; }
+.rules-card h3 { margin: 8px 0 0; font-size: 15px; }
+.rules-grid, .rules-days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.rules-days { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.rules-card .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }
+.rules-card .check input { margin-top: 3px; }
 #calendarList { margin: 0; padding-left: 18px; }
 #calendarFile { display: block; margin-top: 6px; }
 textarea {
@@ -51,6 +57,7 @@ textarea {
 }
 @media (max-width: 900px) {
   .settings-grid { grid-template-columns: 1fr; }
+  .rules-days { grid-template-columns: 1fr 1fr; }
 }
 .tab {
   border: 1px solid var(--line); background: #efe8db; color: var(--ink);
