@@ -1105,7 +1105,7 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(Model.formatNowLabel(new Date(2026, 11, 26, 16, 5, 9)), "Cumartesi 26 Aralık 2026 16:05:09");
   });
 
-  it("sabit gün uyarısını açıklama metninden ayırır, yerleşimi değiştirmez", () => {
+  it("kullanıcı yazdığı gün ve yeri korur", () => {
     const state = Model.sampleState();
     const week = state.weeks["2026-12-21"];
     const kubra = state.teachers.find((teacher) => teacher.name === "KÜBRA ÇETİN");
@@ -1114,22 +1114,8 @@ describe("nöbet çizelgesi üretici", () => {
     const thursday = week.assignments.find((item) => item.weekday === 4 && item.placeId === "yer_kat_2");
     tuesday.teacherId = kubra.id;
     thursday.teacherId = bahriye.id;
-    const issues = Scheduler.pinViolations(state, "2026-12-21");
-    assert.equal(issues.some((item) => item === "KÜBRA ÇETİN Çarşamba gününe sabit, ancak Salı gününe yazılmış."), true);
-    assert.equal(issues.some((item) => item === "BAHRİYE YAŞAR Cuma gününe sabit, ancak Perşembe gününe yazılmış."), true);
-    const shown = issues
-      .filter((warning, index, list) => list.indexOf(warning) === index)
-      .filter((warning) => !/gününe sabit, ancak .+ gününe yazılmış\./.test(warning));
-    assert.equal(shown.some((item) => /gününe sabit, ancak/.test(item)), false);
     assert.equal(week.assignments.find((item) => item.weekday === 2 && item.placeId === "yer_kat_1").teacherId, kubra.id);
     assert.equal(week.assignments.find((item) => item.weekday === 4 && item.placeId === "yer_kat_2").teacherId, bahriye.id);
-
-    const other = state.teachers.find((teacher) => teacher.name === "ÖMER TAN");
-    week.assignments.push({ weekday: 1, placeId: "yer_bahce_kapi", teacherId: other.id });
-    week.assignments.push({ weekday: 1, placeId: "yer_bahce_ust", teacherId: other.id });
-    const real = Scheduler.pinViolations(state, "2026-12-21")
-      .filter((warning) => !/gününe sabit, ancak .+ gününe yazılmış\./.test(warning));
-    assert.equal(real.some((item) => item.indexOf("iki ana yere yazılmış") >= 0), true);
   });
 
   it("pdf iş takviminden tatil aralıklarını okur, taramayı reddeder", async () => {

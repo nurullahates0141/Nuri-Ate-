@@ -135,10 +135,6 @@ th { background: #f7f1e6; font-size: 13px; }
   border-radius: 999px; padding: 6px 10px;
 }
 
-.notice {
-  background: #fff4de; color: var(--warn); border: 1px solid #efd3a0;
-  border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
-}
 .hidden { display: none !important; }
 .empty { color: var(--muted); padding: 12px 0; }
 
@@ -312,7 +308,7 @@ th { background: #f7f1e6; font-size: 13px; }
 
 @page { size: A4 landscape; margin: 6mm; }
 @media print {
-  .topbar, .tabs, .tab-bar, .toolbar, .places-box, .btn, .modal, .no-print, .new-week-bar, .notice, .toast, .cell-menu { display: none !important; }
+  .topbar, .tabs, .tab-bar, .toolbar, .places-box, .btn, .modal, .no-print, .new-week-bar, .toast, .cell-menu { display: none !important; }
   html, body { background: white; width: 297mm; height: 210mm; overflow: hidden; }
   .app { max-width: none; padding: 0; }
   .panel { display: none !important; }

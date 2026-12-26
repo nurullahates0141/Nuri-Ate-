@@ -336,20 +336,6 @@
     $("principalName").textContent = state.principalName || "Oktay ŞİRİN";
     $("principalTitle").textContent = state.principalTitle || "Okul Müdürü";
 
-    const warnings = []
-      .concat(week.warnings || [])
-      .concat(Scheduler.pinViolations(state, state.currentWeekStart))
-      .filter((warning, index, list) => list.indexOf(warning) === index)
-      .filter((warning) => !/gününe sabit, ancak .+ gününe yazılmış\./.test(warning));
-    const box = $("scheduleWarnings");
-    if (warnings.length) {
-      box.classList.remove("hidden");
-      box.innerHTML = warnings.map((w) => "<div>" + escapeHtml(w) + "</div>").join("");
-    } else {
-      box.classList.add("hidden");
-      box.innerHTML = "";
-    }
-
     $("placeList").innerHTML = state.places
       .slice()
       .sort((a, b) => a.order - b.order)
