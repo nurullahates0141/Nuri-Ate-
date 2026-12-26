@@ -372,7 +372,7 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(report.visible.some((row) => row.teacher.name === "ESMANUR ÇALIŞKAN"), false);
   });
 
-  it("yeni haftada çift nöbet yerlerini örnek haftadaki günlerde boş bırakır", () => {
+  it("yeni haftada çift nöbet günü sabit kalır ve yer bir adım döner", () => {
     const state = Model.sampleState();
     const samplePlaces = Scheduler.copyCiftPlaces(state.weeks["2026-12-21"].ciftPlaces);
     assert.deepEqual(Object.keys(samplePlaces).sort(), [
@@ -383,18 +383,28 @@ describe("nöbet çizelgesi üretici", () => {
       "5:yer_bahce_kapi",
       "5:yer_cikis_bahce_kapi",
     ]);
+    const rotated = Scheduler.rotateCiftPlaces(state, samplePlaces);
+    assert.deepEqual(Object.keys(rotated).sort(), [
+      "2:yer_cikis_kat_2",
+      "2:yer_kat_zemin",
+      "4:yer_cikis_bahce_kapi",
+      "4:yer_kat_1",
+      "5:yer_bahce_ust",
+      "5:yer_cikis_kat_2",
+    ]);
     const generated = Scheduler.generateWeek(state, "2026-12-28");
+    assert.deepEqual(Object.keys(generated.ciftPlaces).sort(), Object.keys(rotated).sort());
     state.weeks["2026-12-28"] = {
       weekStart: "2026-12-28",
       assignments: generated.assignments,
       warnings: generated.warnings,
-      ciftPlaces: samplePlaces,
+      ciftPlaces: generated.ciftPlaces,
       keepSampleExits: false,
     };
     Scheduler.clearCiftAssignments(state.weeks["2026-12-28"]);
     Scheduler.refreshCikis(state, "2026-12-28");
     Scheduler.clearCiftAssignments(state.weeks["2026-12-28"]);
-    Object.keys(samplePlaces).forEach((key) => {
+    Object.keys(rotated).forEach((key) => {
       const weekday = Number(key.split(":")[0]);
       const placeId = key.split(":")[1];
       const assignment = state.weeks["2026-12-28"].assignments.find((item) => item.weekday === weekday && item.placeId === placeId);
@@ -403,16 +413,19 @@ describe("nöbet çizelgesi üretici", () => {
     });
     assert.equal(state.weeks["2026-12-28"].assignments.length, 44);
     assert.equal(state.weeks["2026-12-21"].assignments.length, 50);
+    assert.deepEqual(Object.keys(state.weeks["2026-12-21"].ciftPlaces).sort(), Object.keys(samplePlaces).sort());
     const later = Scheduler.generateWeek(state, "2027-01-04");
+    const laterPlaces = Scheduler.rotateCiftPlaces(state, rotated);
+    assert.deepEqual(Object.keys(later.ciftPlaces).sort(), Object.keys(laterPlaces).sort());
     state.weeks["2027-01-04"] = {
       weekStart: "2027-01-04",
       assignments: later.assignments,
       warnings: later.warnings,
-      ciftPlaces: samplePlaces,
+      ciftPlaces: later.ciftPlaces,
       keepSampleExits: false,
     };
     Scheduler.clearCiftAssignments(state.weeks["2027-01-04"]);
-    Object.keys(samplePlaces).forEach((key) => {
+    Object.keys(laterPlaces).forEach((key) => {
       const weekday = Number(key.split(":")[0]);
       const placeId = key.split(":")[1];
       assert.equal(state.weeks["2027-01-04"].assignments.some((item) => item.weekday === weekday && item.placeId === placeId), false);
@@ -444,7 +457,7 @@ describe("nöbet çizelgesi üretici", () => {
     const omerNext = generated.assignments.find((item) => item.teacherId === omer.id && mainPlaces.includes(item.placeId));
     assert.equal(omerNext.weekday, 1);
     assert.equal(omerNext.placeId, "yer_bahce_ust");
-    Object.keys(sample.ciftPlaces).forEach((key) => {
+    Object.keys(generated.ciftPlaces).forEach((key) => {
       const weekday = Number(key.split(":")[0]);
       const placeId = key.split(":")[1];
       assert.equal(generated.assignments.some((item) => item.weekday === weekday && item.placeId === placeId), false);

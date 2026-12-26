@@ -119,14 +119,16 @@
     const reference = referenceWeek();
     const previous = (state.weeks || {})[previousWeekStart(weekStart)];
     const currentStored = (state.weeks || {})[weekStart];
-    if (reference) {
-      if (reference.ciftPlaces && Object.keys(reference.ciftPlaces).length) {
-        ciftCells = copyCiftPlaces(reference.ciftPlaces);
-      } else if (currentStored && currentStored.ciftPlaces && Object.keys(currentStored.ciftPlaces).length) {
-        ciftCells = copyCiftPlaces(currentStored.ciftPlaces);
-      } else if (previous && previous.ciftPlaces && Object.keys(previous.ciftPlaces).length) {
-        ciftCells = copyCiftPlaces(previous.ciftPlaces);
+    if (reference && reference.weekStart && weekStart > reference.weekStart) {
+      if (previous && previous.ciftPlaces && Object.keys(previous.ciftPlaces).length) {
+        ciftCells = rotateCiftPlaces(state, previous.ciftPlaces);
+      } else if (reference.ciftPlaces && Object.keys(reference.ciftPlaces).length) {
+        ciftCells = rotateCiftPlacesBy(state, reference.ciftPlaces, weekDistance(reference.weekStart, weekStart));
       }
+    } else if (reference && reference.ciftPlaces && Object.keys(reference.ciftPlaces).length) {
+      ciftCells = copyCiftPlaces(reference.ciftPlaces);
+    } else if (currentStored && currentStored.ciftPlaces && Object.keys(currentStored.ciftPlaces).length) {
+      ciftCells = copyCiftPlaces(currentStored.ciftPlaces);
     }
     if (reference) {
       const days = mainDutyWeekdayMap(reference);
@@ -552,7 +554,7 @@
       return pa - pb;
     });
 
-    return { assignments: assignments, warnings: warnings, weekCount: weekCount };
+    return { assignments: assignments, warnings: warnings, weekCount: weekCount, ciftPlaces: copyCiftPlaces(ciftCells) };
   }
 
   function mainPlacesInOrder(state) {
@@ -719,6 +721,46 @@
       if (ciftPlaces[key]) next[key] = true;
     });
     return next;
+  }
+
+  function weekDistance(from, to) {
+    const start = Model.parseIsoDate(from);
+    const end = Model.parseIsoDate(to);
+    return Math.round((end.getTime() - start.getTime()) / (7 * 24 * 60 * 60 * 1000));
+  }
+
+  function nextPlaceIn(list, placeId) {
+    const index = list.findIndex(function (place) { return place.id === placeId; });
+    if (index < 0 || !list.length) return placeId;
+    return list[(index + 1) % list.length].id;
+  }
+
+  function rotateCiftPlaces(state, ciftPlaces) {
+    const places = (state.places || []).slice().sort(function (a, b) { return a.order - b.order; });
+    const dutyPlaces = places.filter(function (place) {
+      return place.section !== "cikis" && place.role !== "idareci" && place.role !== "anasinifi_sabah" && place.role !== "anasinifi_oglen";
+    });
+    const exitPlaces = places.filter(function (place) { return place.section === "cikis"; });
+    const next = {};
+    Object.keys(ciftPlaces || {}).forEach(function (key) {
+      if (!ciftPlaces[key]) return;
+      const split = String(key).indexOf(":");
+      if (split < 0) return;
+      const weekday = String(key).slice(0, split);
+      const placeId = String(key).slice(split + 1);
+      const place = places.find(function (item) { return item.id === placeId; });
+      if (!weekday || !place) return;
+      const rotated = place.section === "cikis" ? nextPlaceIn(exitPlaces, placeId) : nextPlaceIn(dutyPlaces, placeId);
+      next[weekday + ":" + rotated] = true;
+    });
+    return next;
+  }
+
+  function rotateCiftPlacesBy(state, ciftPlaces, steps) {
+    let current = copyCiftPlaces(ciftPlaces);
+    const count = Math.max(0, Number(steps) || 0);
+    for (let step = 0; step < count; step += 1) current = rotateCiftPlaces(state, current);
+    return current;
   }
 
   function clearCiftAssignments(week) {
@@ -945,6 +987,7 @@
     eligibleForPlace: eligibleForPlace,
     refreshCikis: refreshCikis,
     copyCiftPlaces: copyCiftPlaces,
+    rotateCiftPlaces: rotateCiftPlaces,
     clearCiftAssignments: clearCiftAssignments,
     placeDistance: placeDistance,
   };
