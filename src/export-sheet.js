@@ -19,6 +19,10 @@
   }
 
   function cellText(state, week, weekday, placeId) {
+    const Model = root.NobetModel;
+    if (Model.isHolidayWeekday && week && Model.isHolidayWeekday(week.weekStart || state.currentWeekStart, weekday)) {
+      return "Resmi tatil";
+    }
     const assignment = assignmentOf(week, weekday, placeId);
     if (!assignment || !assignment.teacherId) return "";
     return teacherName(state, assignment.teacherId);
@@ -29,7 +33,18 @@
     const assignment = assignmentOf(week, weekday, placeId);
     const sampleRed = Boolean(assignment && assignment.red);
     if (Model.isCiftExemptPlaceId && Model.isCiftExemptPlaceId(state, placeId)) {
-      return { text: "", cift: sampleRed, tab: false, sampleRed: sampleRed };
+      const place = Model.placeById ? Model.placeById(state, placeId) : null;
+      const cikis = placeId === "yer_cikis_bahce_kapi" || placeId === "yer_cikis_kat_2" || (place && place.section === "cikis");
+      const Scheduler = root.NobetScheduler;
+      const cikisCiftName = Boolean(
+        cikis &&
+        assignment &&
+        assignment.teacherId &&
+        Scheduler &&
+        Scheduler.isWeekCiftTeacher &&
+        Scheduler.isWeekCiftTeacher(state, week, assignment.teacherId)
+      );
+      return { text: "", cift: false, tab: false, sampleRed: cikisCiftName };
     }
     const cift = week && week.ciftPlaces && week.ciftPlaces[weekday + ":" + placeId];
     return {
@@ -160,7 +175,7 @@
     const style = {
       plain: 0, header: 1, date: 2, gray: 3, yellow: 4, name: 5, cift: 6, tab: 7,
       band: 8, cikisPlace: 9, cikisName: 10, title: 11, instruction: 12, note: 13,
-      principal: 14, principalTitle: 15,
+      principal: 14, principalTitle: 15, cikisRed: 16,
     };
     const rows = [];
     const merges = [];
@@ -182,7 +197,7 @@
         const cells = [xlsxCell("A" + rowNumber, place.name, placeStyle)];
         days.forEach(function (day, index) {
           const mark = cellMark(state, week, day.id, place.id);
-          const cellStyle = mark.tab ? style.tab : mark.cift && section !== "cikis" ? style.cift : section === "cikis" ? style.cikisName : style.name;
+          const cellStyle = mark.tab ? style.tab : mark.cift && section !== "cikis" ? style.cift : section === "cikis" && mark.sampleRed ? style.cikisRed : section === "cikis" ? style.cikisName : style.name;
           cells.push(xlsxCell(colName(index + 1) + rowNumber, cellText(state, week, day.id, place.id), cellStyle));
         });
         addRow(22, cells);
@@ -257,7 +272,7 @@
       '<border><left style="thin"><color rgb="FFB4B4B4"/></left><right style="thin"><color rgb="FFB4B4B4"/></right><top style="thin"><color rgb="FFB4B4B4"/></top><bottom style="thin"><color rgb="FFB4B4B4"/></bottom><diagonal/></border>' +
       "</borders>" +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="16">' +
+      '<cellXfs count="17">' +
       '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
       '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
       '<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
@@ -274,6 +289,7 @@
       '<xf numFmtId="0" fontId="7" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
       '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
       '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf numFmtId="0" fontId="4" fillId="9" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
       "</cellXfs>" +
       "</styleSheet>";
 
@@ -384,9 +400,10 @@
         cellX += colW[0];
         days.forEach(function (day, index) {
           const mark = cellMark(state, week, day.id, place.id);
-          const fill = mark.tab ? "#f4c7c3" : mark.cift && section !== "cikis" ? "#c6efce" : section === "cikis" ? "#fff8dc" : "#ffffff";
+          const holiday = Model.isHolidayWeekday && Model.isHolidayWeekday(week.weekStart || state.currentWeekStart, day.id);
+          const fill = holiday ? "#f3efe6" : mark.tab ? "#f4c7c3" : mark.cift && section !== "cikis" ? "#c6efce" : section === "cikis" ? "#fff8dc" : "#ffffff";
           const named = Boolean(cellText(state, week, day.id, place.id));
-          const color = mark.tab ? "#7a1212" : (mark.cift || mark.sampleRed) && named ? "#ff0000" : "#222222";
+          const color = holiday ? "#5c5346" : mark.tab ? "#7a1212" : (mark.cift || mark.sampleRed) && named ? "#ff0000" : "#222222";
           drawCell(cellX, y, colW[index + 1], rowH, fill, cellText(state, week, day.id, place.id), color, 15);
           cellX += colW[index + 1];
         });

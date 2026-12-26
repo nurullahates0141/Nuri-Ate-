@@ -227,6 +227,14 @@ th { background: #f7f1e6; font-size: 13px; }
   appearance: none;
 }
 .name-cell.is-red select { color: #ff0000; }
+.name-cell.is-holiday { background: #f3efe6; }
+.holiday-label {
+  display: block;
+  text-align: center;
+  font-weight: 700;
+  color: #5c5346;
+  padding: 6px 2px;
+}
 .cell-menu {
   position: fixed;
   z-index: 40;

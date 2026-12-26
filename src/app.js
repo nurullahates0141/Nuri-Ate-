@@ -191,12 +191,30 @@
 
   function cellHtml(day, place, map) {
     const week = currentWeek();
+    if (Model.isHolidayWeekday(state.currentWeekStart, day.id)) {
+      return (
+        '<td class="name-cell is-holiday" data-testid="sheet-cell-' +
+        day.id +
+        "-" +
+        place.id +
+        '" data-weekday="' +
+        day.id +
+        '" data-place="' +
+        place.id +
+        '"><span class="holiday-label">Resmi tatil</span></td>'
+      );
+    }
     const assignment = assignmentOf(map, day.id, place.id);
     const selected = assignment ? assignment.teacherId : "";
     const teacher = Model.teacherById(state, selected);
     const cift = Scheduler.isCiftCell(week, day.id, place.id, state);
     const fromTab = cift && week.ciftPlaces && week.ciftPlaces[day.id + ":" + place.id] === "tab";
-    const red = Boolean((cift && teacher) || (assignment && assignment.red && teacher));
+    const cikisCiftName = Boolean(
+      teacher &&
+      place.section === "cikis" &&
+      Scheduler.isWeekCiftTeacher(state, week, teacher.id)
+    );
+    const red = Boolean((cift && teacher) || (assignment && assignment.red && teacher && place.section !== "cikis") || cikisCiftName);
     return (
       '<td class="name-cell' +
       (cift && !fromTab ? " is-cift" : "") +
@@ -743,6 +761,10 @@
         })
       );
     });
+    week.assignments = (week.assignments || []).filter((assignment) => !Model.isHolidayWeekday(state.currentWeekStart, assignment.weekday));
+    Object.keys(week.ciftPlaces || {}).forEach((cellKey) => {
+      if (Model.isHolidayWeekday(state.currentWeekStart, Number(String(cellKey).split(":")[0]))) delete week.ciftPlaces[cellKey];
+    });
     week.generatedAt = new Date().toISOString();
     persist();
     if (!week.assignments.length) {
@@ -906,6 +928,10 @@
         return;
       }
       const weekday = Number(cell.dataset.weekday);
+      if (Model.isHolidayWeekday(state.currentWeekStart, weekday)) {
+        toast("Resmi tatil gününe nöbet yazılmaz.");
+        return;
+      }
       if (Scheduler.isReservedPlace(state, weekday, placeId)) {
         toast("Yeri sabit öğretmenin yerine dokunulmaz.");
         return;
@@ -1270,18 +1296,22 @@
     const week = state.weeks[weekStart];
     if (!weekIsCreated(week) || weekStart === "2026-12-21") return false;
     const mainPlaces = ["yer_bahce_kapi", "yer_bahce_ust", "yer_kat_zemin", "yer_kat_1", "yer_kat_2"];
+    const holidayDuty = (week.assignments || []).some((item) => Model.isHolidayWeekday(weekStart, item.weekday));
+    if (holidayDuty) return true;
     const missingPin = state.teachers.some((teacher) => {
       const pin = Number(state.dayPins[teacher.id] || 0);
       if (!pin || teacher.group !== "ogretmen" || teacher.excluded || !teacher.active) return false;
+      if (Model.isHolidayWeekday(weekStart, pin)) return false;
       return !(week.assignments || []).some((item) => item.teacherId === teacher.id && item.weekday === pin && mainPlaces.includes(item.placeId));
     });
     if (missingPin) return true;
-    return Model.WEEKDAYS.some((day) =>
-      mainPlaces.some((placeId) => {
+    return Model.WEEKDAYS.some((day) => {
+      if (Model.isHolidayWeekday(weekStart, day.id)) return false;
+      return mainPlaces.some((placeId) => {
         if (week.ciftPlaces && week.ciftPlaces[day.id + ":" + placeId]) return false;
         return !(week.assignments || []).some((item) => item.weekday === day.id && item.placeId === placeId);
-      })
-    );
+      });
+    });
   }
 
   async function repairSavedWeeks() {

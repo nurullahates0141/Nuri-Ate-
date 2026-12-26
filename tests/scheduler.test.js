@@ -83,6 +83,10 @@ describe("nöbet çizelgesi üretici", () => {
     Object.keys(expected).forEach((name) => {
       const teacher = state.teachers.find((item) => item.name === name);
       const duty = generated.assignments.find((item) => item.teacherId === teacher.id && mainPlaces.includes(item.placeId));
+      if (Model.isHolidayWeekday("2026-12-28", expected[name])) {
+        assert.equal(duty, undefined);
+        return;
+      }
       assert.ok(duty);
       assert.equal(duty.weekday, expected[name]);
     });
@@ -145,9 +149,9 @@ describe("nöbet çizelgesi üretici", () => {
     const second = Scheduler.generateWeek(state, "2026-12-28");
     const secondRow = [1, 2, 3, 4, 5].map((day) => {
       const assignment = second.assignments.find((a) => a.placeId === "yer_idareci" && a.weekday === day);
-      return state.teachers.find((t) => t.id === assignment.teacherId).name;
+      return assignment ? state.teachers.find((t) => t.id === assignment.teacherId).name : "";
     });
-    assert.deepEqual(secondRow, ["NURULLAH ATEŞ", "FATMA KOÇ", "NURULLAH ATEŞ", "FATMA KOÇ", "NURULLAH ATEŞ"]);
+    assert.deepEqual(secondRow, ["NURULLAH ATEŞ", "FATMA KOÇ", "NURULLAH ATEŞ", "FATMA KOÇ", ""]);
 
     state.weeks["2026-12-28"] = {
       weekStart: "2026-12-28",
@@ -169,7 +173,7 @@ describe("nöbet çizelgesi üretici", () => {
     function row(result, placeId) {
       return [1, 2, 3, 4, 5].map((day) => {
         const assignment = result.assignments.find((a) => a.placeId === placeId && a.weekday === day);
-        return state.teachers.find((t) => t.id === assignment.teacherId).name;
+        return assignment ? state.teachers.find((t) => t.id === assignment.teacherId).name : "";
       });
     }
     assert.deepEqual(row(first, "yer_ana_sabah"), [
@@ -187,10 +191,10 @@ describe("nöbet çizelgesi üretici", () => {
     };
     const second = Scheduler.generateWeek(state, "2026-12-28");
     assert.deepEqual(row(second, "yer_ana_sabah"), [
-      "ESMANUR ÇALIŞKAN", "VİLDAN KILIÇ", "ZEYNEP B. EMREM", "ESMANUR ÇALIŞKAN", "VİLDAN KILIÇ",
+      "ESMANUR ÇALIŞKAN", "VİLDAN KILIÇ", "ZEYNEP B. EMREM", "ESMANUR ÇALIŞKAN", "",
     ]);
     assert.deepEqual(row(second, "yer_ana_oglen"), [
-      "ZEYNEP E. SEVİMLİ", "ESANUR EMREM", "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT", "ESANUR EMREM",
+      "ZEYNEP E. SEVİMLİ", "ESANUR EMREM", "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT", "",
     ]);
   });
 
@@ -347,6 +351,10 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(nameAt(second, 1, "yer_ana_oglen"), "ZEYNEP E. SEVİMLİ");
     [1, 2, 3, 4, 5].forEach((day) => {
       const exits = second.assignments.filter((a) => a.weekday === day && (a.placeId === "yer_cikis_bahce_kapi" || a.placeId === "yer_cikis_kat_2"));
+      if (Model.isHolidayWeekday("2026-12-28", day)) {
+        assert.equal(exits.length, 0);
+        return;
+      }
       assert.ok(exits.length >= 1);
       exits.forEach((a) => {
         const teacher = state.teachers.find((t) => t.id === a.teacherId);
@@ -438,6 +446,8 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(Scheduler.ciftNumberAt(state, "2026-12-21", 2, "yer_bahce_ust", habibe.id), 1);
     assert.equal(Scheduler.isCiftCell(state.weeks["2026-12-21"], 2, "yer_cikis_bahce_kapi", state), false);
     assert.equal(Scheduler.toggleCiftCell(state.weeks["2026-12-21"], 2, "yer_cikis_kat_2", state), false);
+    assert.equal(Scheduler.isWeekCiftTeacher(state, state.weeks["2026-12-21"], habibe.id), true);
+    assert.equal(Scheduler.isWeekCiftTeacher(state, state.weeks["2026-12-21"], tugba.id), false);
     assert.equal(report.visible.some((row) => row.teacher.name === "FATMA KOÇ"), false);
     assert.equal(report.visible.some((row) => row.teacher.name === "ESMANUR ÇALIŞKAN"), false);
   });
@@ -457,7 +467,7 @@ describe("nöbet çizelgesi üretici", () => {
       "5:yer_bahce_ust",
     ]);
     const generated = Scheduler.generateWeek(state, "2026-12-28");
-    assert.deepEqual(Object.keys(generated.ciftPlaces).sort(), Object.keys(rotated).sort());
+    assert.deepEqual(Object.keys(generated.ciftPlaces).sort(), ["2:yer_kat_zemin", "4:yer_kat_1"]);
     state.weeks["2026-12-28"] = {
       weekStart: "2026-12-28",
       assignments: generated.assignments,
@@ -468,14 +478,15 @@ describe("nöbet çizelgesi üretici", () => {
     Scheduler.clearCiftAssignments(state.weeks["2026-12-28"]);
     Scheduler.refreshCikis(state, "2026-12-28");
     Scheduler.clearCiftAssignments(state.weeks["2026-12-28"]);
-    Object.keys(rotated).forEach((key) => {
+    Object.keys(generated.ciftPlaces).forEach((key) => {
       const weekday = Number(key.split(":")[0]);
       const placeId = key.split(":")[1];
       const assignment = state.weeks["2026-12-28"].assignments.find((item) => item.weekday === weekday && item.placeId === placeId);
       assert.equal(assignment, undefined);
       assert.equal(Scheduler.isCiftCell(state.weeks["2026-12-28"], weekday, placeId, state), true);
     });
-    assert.equal(state.weeks["2026-12-28"].assignments.length, 45);
+    assert.equal(state.weeks["2026-12-28"].assignments.some((item) => item.weekday === 5), false);
+    assert.equal(Model.isHolidayWeekday("2026-12-28", 5), true);
     const mainPlaces = ["yer_bahce_kapi", "yer_bahce_ust", "yer_kat_zemin", "yer_kat_1", "yer_kat_2"];
     ["yer_cikis_bahce_kapi", "yer_cikis_kat_2"].forEach((placeId) => {
       [1, 2, 3, 4, 5].forEach((weekday) => {
@@ -498,15 +509,15 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(nextExit(3, "yer_cikis_bahce_kapi"), "TOLGA UÇAR");
     assert.equal(nextExit(3, "yer_cikis_kat_2"), "KÜBRA ÇETİN");
     assert.equal(nextExit(4, "yer_cikis_bahce_kapi"), "TUĞBA GÜNEŞ");
-    assert.equal(nextExit(5, "yer_cikis_bahce_kapi"), "HABİBE BAKAN");
-    assert.equal(nextExit(5, "yer_cikis_kat_2"), "FATMA A. YAYLA");
+    assert.equal(nextExit(5, "yer_cikis_bahce_kapi"), "");
+    assert.equal(nextExit(5, "yer_cikis_kat_2"), "");
     const habibe = state.teachers.find((teacher) => teacher.name === "HABİBE BAKAN");
     assert.equal(state.weeks["2026-12-28"].assignments.some((item) => item.teacherId === habibe.id && (item.weekday === 2 || item.weekday === 4)), false);
     assert.equal(state.weeks["2026-12-21"].assignments.length, 44);
     assert.deepEqual(Object.keys(state.weeks["2026-12-21"].ciftPlaces).sort(), Object.keys(samplePlaces).sort());
     const later = Scheduler.generateWeek(state, "2027-01-04");
-    const laterPlaces = Scheduler.rotateCiftPlaces(state, rotated);
-    assert.deepEqual(Object.keys(later.ciftPlaces).sort(), Object.keys(laterPlaces).sort());
+    assert.deepEqual(Object.keys(later.ciftPlaces).sort(), ["2:yer_kat_1", "4:yer_kat_2", "5:yer_bahce_ust"]);
+    const laterPlaces = later.ciftPlaces;
     state.weeks["2027-01-04"] = {
       weekStart: "2027-01-04",
       assignments: later.assignments,
@@ -531,6 +542,10 @@ describe("nöbet çizelgesi üretici", () => {
       const before = sample.assignments.find((item) => item.teacherId === teacher.id && mainPlaces.includes(item.placeId) && !sample.ciftPlaces[item.weekday + ":" + item.placeId]);
       const after = generated.assignments.filter((item) => item.teacherId === teacher.id && mainPlaces.includes(item.placeId));
       assert.ok(before);
+      if (Model.isHolidayWeekday("2026-12-28", before.weekday)) {
+        assert.equal(after.length, 0);
+        return;
+      }
       after.forEach((item) => assert.equal(item.weekday, before.weekday));
       if (after.length) assert.notEqual(after[0].placeId, before.placeId);
     });
@@ -538,9 +553,9 @@ describe("nöbet çizelgesi üretici", () => {
     const tarik = state.teachers.find((teacher) => teacher.name === "TARIK B. ÇALIKOĞLU");
     const tugba = state.teachers.find((teacher) => teacher.name === "TUĞBA SAY");
     const habibeNext = generated.assignments.find((item) => item.teacherId === habibe.id && mainPlaces.includes(item.placeId));
+    assert.equal(habibeNext, undefined);
     const tarikNext = generated.assignments.find((item) => item.teacherId === tarik.id && mainPlaces.includes(item.placeId));
     const tugbaNext = generated.assignments.find((item) => item.teacherId === tugba.id && mainPlaces.includes(item.placeId));
-    assert.equal(habibeNext.weekday, 5);
     assert.equal(tugbaNext.weekday, 2);
     if (tarikNext) assert.equal(tarikNext.weekday, 1);
     const omer = state.teachers.find((teacher) => teacher.name === "ÖMER TAN");
@@ -613,11 +628,11 @@ describe("nöbet çizelgesi üretici", () => {
       });
     });
     const bahriye = state.teachers.find((teacher) => teacher.name === "BAHRİYE YAŞAR");
-    [first, second].forEach((week) => {
-      const duties = week.assignments.filter((item) => item.teacherId === bahriye.id && mainPlaces.includes(item.placeId));
-      assert.equal(duties.length, 1);
-      assert.equal(duties[0].weekday, 5);
-    });
+    const firstBahriye = first.assignments.filter((item) => item.teacherId === bahriye.id && mainPlaces.includes(item.placeId));
+    assert.equal(firstBahriye.length, 0);
+    const secondBahriye = second.assignments.filter((item) => item.teacherId === bahriye.id && mainPlaces.includes(item.placeId));
+    assert.equal(secondBahriye.length, 1);
+    assert.equal(secondBahriye[0].weekday, 5);
     assert.equal(state.weeks["2026-12-21"].assignments.length, 44);
     assert.equal(state.weeks["2026-12-21"].keepSampleExits, true);
   });
@@ -681,6 +696,10 @@ describe("nöbet çizelgesi üretici", () => {
     kat1.forEach((name) => {
       const teacher = state.teachers.find((item) => item.name === name);
       const duty = generated.assignments.find((item) => item.teacherId === teacher.id && mainPlaces.includes(item.placeId));
+      if (Number(state.dayPins[teacher.id]) === 5) {
+        assert.equal(duty, undefined);
+        return;
+      }
       assert.ok(duty);
       assert.equal(duty.placeId, "yer_kat_1");
     });
@@ -723,6 +742,70 @@ describe("nöbet çizelgesi üretici", () => {
     const cleaned = Model.normalizeState(stale);
     assert.equal(cleaned.placePins[seyda.id], undefined);
     assert.equal(Number(cleaned.dayPins[seyda.id]), 1);
+  });
+
+  it("çıkıştaki çift nöbet öğretmeninin adı kırmızı olur, çıkış çift yeri olmaz", () => {
+    const state = Model.sampleState();
+    const week = state.weeks["2026-12-21"];
+    const tugba = state.teachers.find((teacher) => teacher.name === "TUĞBA SAY");
+    const semih = state.teachers.find((teacher) => teacher.name === "SEMİH TEMEL");
+    assert.equal(Scheduler.isWeekCiftTeacher(state, week, tugba.id), false);
+    Scheduler.setAssignment(week, 2, "yer_bahce_ust", tugba.id);
+    Scheduler.setAssignmentRed(week, 2, "yer_bahce_ust", true);
+    assert.equal(Scheduler.isWeekCiftTeacher(state, week, tugba.id), true);
+    assert.equal(Scheduler.isWeekCiftTeacher(state, week, semih.id), false);
+    assert.equal(Scheduler.isCiftCell(week, 2, "yer_cikis_kat_2", state), false);
+    assert.equal(Scheduler.ciftCount(state, tugba.id), 1);
+    const exit = week.assignments.find((item) => item.weekday === 2 && item.placeId === "yer_cikis_kat_2");
+    assert.equal(exit.teacherId, tugba.id);
+    global.NobetModel = Model;
+    global.NobetScheduler = Scheduler;
+    require("../src/export-sheet");
+    state.currentWeekStart = "2026-12-21";
+    const bytes = global.NobetExport.buildExcel(state);
+    const text = Buffer.from(bytes).toString("utf8");
+    assert.ok(text.includes('cellXfs count="17"'));
+    assert.ok(text.includes('s="16"'));
+  });
+
+  it("resmi tatil günü boş kalır ve yer döngüsü sonraki iş gününde işler", () => {
+    const state = Model.sampleState();
+    const holidayWeek = Scheduler.generateWeek(state, "2026-12-28");
+    assert.equal(holidayWeek.assignments.some((item) => item.weekday === 5), false);
+    assert.equal(holidayWeek.ciftPlaces["5:yer_bahce_ust"], undefined);
+    state.weeks["2026-12-28"] = {
+      weekStart: "2026-12-28",
+      assignments: holidayWeek.assignments,
+      warnings: holidayWeek.warnings,
+      ciftPlaces: holidayWeek.ciftPlaces,
+      keepSampleExits: false,
+    };
+    const next = Scheduler.generateWeek(state, "2027-01-04");
+    const habibe = state.teachers.find((teacher) => teacher.name === "HABİBE BAKAN");
+    const fatma = state.teachers.find((teacher) => teacher.name === "FATMA A. YAYLA");
+    const bahriye = state.teachers.find((teacher) => teacher.name === "BAHRİYE YAŞAR");
+    const irem = state.teachers.find((teacher) => teacher.name === "İREM ATABEK");
+    const mainPlaces = ["yer_bahce_kapi", "yer_bahce_ust", "yer_kat_zemin", "yer_kat_1", "yer_kat_2"];
+    function fridayPlace(teacher) {
+      const duty = next.assignments.find((item) => item.teacherId === teacher.id && item.weekday === 5 && mainPlaces.includes(item.placeId));
+      return duty ? duty.placeId : "";
+    }
+    assert.equal(fridayPlace(habibe), "yer_kat_1");
+    assert.equal(fridayPlace(fatma), "yer_kat_2");
+    assert.equal(fridayPlace(bahriye), "yer_bahce_kapi");
+    assert.equal(fridayPlace(irem), "yer_kat_zemin");
+    assert.equal(next.ciftPlaces["5:yer_bahce_ust"], true);
+    const cleaned = Model.normalizeState(Model.sampleState());
+    cleaned.weeks["2026-12-28"] = {
+      weekStart: "2026-12-28",
+      generatedAt: "2026-12-26T08:00:00.000Z",
+      assignments: [{ weekday: 5, placeId: "yer_kat_1", teacherId: habibe.id, red: false }],
+      ciftPlaces: { "5:yer_bahce_ust": true },
+      warnings: [],
+    };
+    const normalized = Model.normalizeState(cleaned);
+    assert.equal(normalized.weeks["2026-12-28"].assignments.length, 0);
+    assert.equal(normalized.weeks["2026-12-28"].ciftPlaces["5:yer_bahce_ust"], undefined);
   });
 
   it("aynı öğretmen kaydını bir kez tutar", () => {

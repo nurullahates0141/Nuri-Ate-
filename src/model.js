@@ -333,6 +333,13 @@
         if (isCiftExemptPlaceId(state, a.placeId) && !cikis) a.red = false;
       });
       week.keepSampleExits = key === "2026-12-21" && week.generatedAt === "2026-12-21T08:00:00.000Z";
+      week.assignments = week.assignments.filter(function (assignment) {
+        return !isHolidayWeekday(key, assignment.weekday);
+      });
+      Object.keys(week.ciftPlaces).forEach(function (cellKey) {
+        const weekday = Number(String(cellKey).split(":")[0]);
+        if (isHolidayWeekday(key, weekday)) delete week.ciftPlaces[cellKey];
+      });
       state.weeks[key] = week;
     });
     state.principalName = String(state.principalName || "Oktay ŞİRİN");
@@ -404,6 +411,34 @@
 
   function dateForWeekday(weekStart, weekday) {
     return isoDate(addDays(mondayOf(weekStart), Number(weekday) - 1));
+  }
+
+  const RELIGIOUS_FULL_HOLIDAYS = {
+    2026: ["2026-03-20", "2026-03-21", "2026-03-22", "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30"],
+    2027: ["2027-03-09", "2027-03-10", "2027-03-11", "2027-05-16", "2027-05-17", "2027-05-18", "2027-05-19"],
+    2028: ["2028-02-26", "2028-02-27", "2028-02-28", "2028-05-05", "2028-05-06", "2028-05-07", "2028-05-08"],
+  };
+
+  function isOfficialHoliday(iso) {
+    const value = String(iso || "");
+    const parts = value.split("-").map(Number);
+    const year = parts[0];
+    const month = parts[1];
+    const day = parts[2];
+    if (!year || !month || !day) return false;
+    if (month === 1 && day === 1) return true;
+    if (month === 4 && day === 23) return true;
+    if (month === 5 && day === 1) return true;
+    if (month === 5 && day === 19) return true;
+    if (month === 7 && day === 15) return true;
+    if (month === 8 && day === 30) return true;
+    if (month === 10 && day === 29) return true;
+    const religious = RELIGIOUS_FULL_HOLIDAYS[year] || [];
+    return religious.indexOf(value) >= 0;
+  }
+
+  function isHolidayWeekday(weekStart, weekday) {
+    return isOfficialHoliday(dateForWeekday(weekStart, weekday));
   }
 
   function cellKey(weekday, placeId) {
@@ -588,6 +623,8 @@
     weekdayName: weekdayName,
     placeLabel: placeLabel,
     dateForWeekday: dateForWeekday,
+    isOfficialHoliday: isOfficialHoliday,
+    isHolidayWeekday: isHolidayWeekday,
     cellKey: cellKey,
     poolTeachers: poolTeachers,
     placesBySection: placesBySection,
