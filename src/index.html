@@ -205,8 +205,18 @@
         </section>
 
         <section id="panel-ayarlar" class="panel" data-testid="panel-ayarlar">
+          <div class="settings-tabs" role="tablist" data-testid="settings-tabs">
+            <button type="button" class="settings-tab is-open" role="tab" aria-selected="true" data-settings-tab="okul" data-testid="settings-tab-okul">Okul ve imza</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="notlar" data-testid="settings-tab-notlar">Görev notları</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="takvim" data-testid="settings-tab-takvim">İş takvimi</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="yerler" data-testid="settings-tab-yerler">Nöbet yerleri</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="ogretmenler" data-testid="settings-tab-ogretmenler">Öğretmen işaretleri</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="sabitleme" data-testid="settings-tab-sabitleme">Sabitleme</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="kurallar" data-testid="settings-tab-kurallar">Nöbet kuralları</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="senkron" data-testid="settings-tab-senkron">Senkron ve yedek</button>
+          </div>
           <div class="settings-grid">
-            <div class="card">
+            <div class="card settings-panel is-open" data-settings-panel="okul" data-testid="settings-panel-okul">
               <h2>Okul ve imza</h2>
               <label>Okul adı
                 <input id="schoolNameInput" data-testid="school-name" type="text" maxlength="80" />
@@ -218,7 +228,7 @@
                 <input id="principalTitleInput" data-testid="principal-title-input" type="text" maxlength="40" />
               </label>
             </div>
-            <div class="card">
+            <div class="card settings-panel" data-settings-panel="notlar" data-testid="settings-panel-notlar">
               <h2>Görev talimatnamesi</h2>
               <label>1. not
                 <textarea id="instruction1" data-testid="instruction-1" rows="2" maxlength="240"></textarea>
@@ -233,7 +243,7 @@
                 <textarea id="instruction4" data-testid="instruction-4" rows="2" maxlength="240"></textarea>
               </label>
             </div>
-            <div class="card">
+            <div class="card settings-panel" data-settings-panel="takvim" data-testid="settings-panel-takvim">
               <h2>İş takvimi</h2>
               <p class="muted">Excel (.xlsx), CSV veya PDF yükleyin. Resmi tatil, ara tatil ve yarıyıl tatili günleri çizelgede boş kalır ve Resmi tatil yazar. Arife yarım günü nöbet günü kalır. Takvim yoksa 1 Ocak ve diğer sabit resmi tatiller geçerlidir. Metni okunamayan tarama PDF kabul edilmez.</p>
               <label>İş takvimi dosyası
@@ -246,7 +256,7 @@
               <p id="calendarStatus" class="muted" data-testid="calendar-status">İş takvimi yüklenmedi.</p>
               <ul id="calendarList" class="chip-list" data-testid="calendar-list"></ul>
             </div>
-            <div class="card">
+            <div class="card settings-panel" data-settings-panel="yerler" data-testid="settings-panel-yerler">
               <h2>Nöbet yerleri</h2>
               <p class="muted">Yeni yer ana tabloya satır ekler. ÇIKIŞ satırları BAHÇE KAPI ve KAT 2 olarak kalır.</p>
               <form id="placeForm" class="inline-form">
@@ -255,7 +265,7 @@
               </form>
               <ul id="placeList" class="chip-list" data-testid="place-list"></ul>
             </div>
-            <div class="card">
+            <div class="card settings-panel" data-settings-panel="ogretmenler" data-testid="settings-panel-ogretmenler">
               <h2>Öğretmen işaretleri</h2>
               <p class="muted">Aktif, Hariç, Ortaokul ve görev grubu buradan da değiştirilir.</p>
               <div class="table-wrap">
@@ -273,7 +283,7 @@
                 </table>
               </div>
             </div>
-            <div class="card">
+            <div class="card settings-panel" data-settings-panel="sabitleme" data-testid="settings-panel-sabitleme">
               <h2>Sabitleme</h2>
               <p class="muted">Yer ve gün sabitlemeleri buradan da değiştirilir.</p>
               <div class="table-wrap">
@@ -289,7 +299,7 @@
                 </table>
               </div>
             </div>
-            <div class="card rules-card">
+            <div class="card rules-card settings-panel" data-settings-panel="kurallar" data-testid="settings-panel-kurallar">
               <h2>Nöbet kuralları</h2>
               <p class="muted">Bugünkü okul kuralları yazılıdır. Kaydedince kayıtlı haftalar aynı kalır. Değişen kural yalnızca yeni oluşturulan haftalarda işler.</p>
               <div class="rules-grid">
@@ -322,7 +332,7 @@
               <label class="check"><input id="ruleHolidayKeepPlaces" data-testid="rule-holiday-keep" type="checkbox" /> Resmi tatil gününde yer döngüsü durur; döngü sonraki iş gününde işler</label>
               <label class="check"><input id="ruleFridayAutoWeek" data-testid="rule-friday-auto" type="checkbox" /> Haftanın Cuma günü gelince sonraki hafta yoksa kendiliğinden oluşur</label>
             </div>
-            <div class="card">
+            <div class="card settings-panel" data-settings-panel="senkron" data-testid="settings-panel-senkron">
               <h2>Senkron ve yedek</h2>
               <p class="muted">Uygulama önce bu bilgisayara kaydeder. Cloudflare bilgisi yoksa tam çevrimdışı çalışır. Jeton yalnızca bu cihazda tutulur.</p>
               <label>Cloudflare Worker adresi

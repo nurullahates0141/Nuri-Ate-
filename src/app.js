@@ -68,6 +68,21 @@
     });
   }
 
+  let openSettingsTab = "okul";
+
+  function setSettingsTab(name) {
+    const next = name || openSettingsTab || "okul";
+    openSettingsTab = next;
+    document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+      const open = btn.dataset.settingsTab === next;
+      btn.classList.toggle("is-open", open);
+      btn.setAttribute("aria-selected", open ? "true" : "false");
+    });
+    document.querySelectorAll("[data-settings-panel]").forEach((panel) => {
+      panel.classList.toggle("is-open", panel.dataset.settingsPanel === next);
+    });
+  }
+
   let openCellMenu = null;
 
   function closeCellMenu() {
@@ -1427,6 +1442,10 @@
     });
 
     $("btnSettings").addEventListener("click", () => setTab("ayarlar"));
+    document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => setSettingsTab(btn.dataset.settingsTab));
+    });
+    setSettingsTab(openSettingsTab);
     ["schoolNameInput", "principalNameInput", "principalTitleInput", "instruction1", "instruction2", "instruction3", "instruction4"].forEach((id) => {
       $(id).addEventListener("change", () => {
         applySettingsFields();
