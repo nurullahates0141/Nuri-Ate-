@@ -62,7 +62,7 @@ Her sekmenin sağ üstündeki **Kaydet** düğmesi veriyi bu bilgisayara yazar. 
 
 NÖBETÇİ İDARECİ satırında Fatma Koç ve Nurullah Ateş gün gün yer değiştirir. Bir hafta Fatma ile başladıysa sonraki hafta Nurullah ile başlar; bu sıra her hafta devam eder.
 
-ANASINIFI SABAH her hafta örnek çizelgedeki gibi kalır. ANASINIFI ÖĞLEN listedeki sırayla kesintisiz döner. 5 gün dolunca sıra başa dönmez, kaldığı yerden devam eder. Bugünkü liste ESANUR EMREM, ZEYNEP E. SEVİMLİ, AYŞENUR Y. TURGUT ise 1. hafta ESANUR, ZEYNEP, AYŞENUR, ESANUR, ZEYNEP olur; 2. hafta AYŞENUR ile başlar.
+ANASINIFI SABAH her hafta örnek çizelgedeki gibi kalır. ANASINIFI ÖĞLEN listedeki sırayla kesintisiz döner. Sıra yalnızca nöbet gününde ilerler; resmi tatil sırayı tüketmez. Bugünkü liste ESANUR EMREM, ZEYNEP E. SEVİMLİ, AYŞENUR Y. TURGUT ise 1. hafta ESANUR, ZEYNEP, AYŞENUR, ESANUR, ZEYNEP olur; 2. hafta AYŞENUR ile başlar. 1 Ocak Cuma resmi tatil olduğu için 4–8 Ocak yine ESANUR ile başlar.
 
 Resmi tatil gününde o günün hücreleri boş kalır ve Resmi tatil yazar. O gün nöbetçi öğretmenlerin yeri değişmez. Yer döngüsü bir sonraki iş gününde kurala göre işler. Tam gün resmi tatiller uygulanır; arife yarım günleri nöbet günü kalır.
 

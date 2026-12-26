@@ -692,6 +692,25 @@
     return keys[0];
   }
 
+  function afternoonDutyIndex(state, weekStart, day) {
+    const anchorDate = Model.mondayOf(afternoonAnchor(state, weekStart));
+    const targetDate = Model.addDays(Model.mondayOf(weekStart), day - 1);
+    if (targetDate.getTime() === anchorDate.getTime()) return 0;
+    const forward = targetDate > anchorDate;
+    let cursor = forward ? new Date(anchorDate.getTime()) : new Date(targetDate.getTime());
+    const end = forward ? targetDate : anchorDate;
+    let count = 0;
+    while (cursor < end) {
+      const weekday = cursor.getDay();
+      if (weekday >= 1 && weekday <= 5) {
+        const week = Model.isoDate(Model.mondayOf(cursor));
+        if (!Model.holidayBlocksDuty(week, weekday, state)) count += 1;
+      }
+      cursor = Model.addDays(cursor, 1);
+    }
+    return forward ? count : -count;
+  }
+
   function kindergartenRow(state, weekStart, kind) {
     const rules = Model.dutyRulesOf(state);
     const base = kind === "morning" ? rules.morningNames : rules.afternoonNames;
@@ -700,10 +719,9 @@
     if (kind === "afternoon") {
       const list = afternoonCycleList(base);
       if (!list.length) return base;
-      const offset = weekDistance(afternoonAnchor(state, weekStart), weekStart);
       const row = {};
       for (let day = 1; day <= 5; day += 1) {
-        const index = ((offset * 5 + (day - 1)) % list.length + list.length) % list.length;
+        const index = ((afternoonDutyIndex(state, weekStart, day) % list.length) + list.length) % list.length;
         row[day] = list[index];
       }
       return row;

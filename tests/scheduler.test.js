@@ -289,7 +289,7 @@ describe("nöbet çizelgesi üretici", () => {
       "ESMANUR ÇALIŞKAN", "VİLDAN KILIÇ", "ZEYNEP B. EMREM", "ESMANUR ÇALIŞKAN", "VİLDAN KILIÇ",
     ]);
     assert.deepEqual(row(third, "yer_ana_oglen"), [
-      "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT", "ESANUR EMREM", "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT",
+      "ESANUR EMREM", "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT", "ESANUR EMREM", "ZEYNEP E. SEVİMLİ",
     ]);
     assert.deepEqual(row({ assignments: state.weeks["2026-12-21"].assignments }, "yer_ana_oglen"), [
       "ESANUR EMREM", "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT", "ESANUR EMREM", "ZEYNEP E. SEVİMLİ",
