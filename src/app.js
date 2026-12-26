@@ -165,8 +165,11 @@
   }
 
   function updateSheetClock() {
+    const label = Model.formatNowLabel(new Date());
     const node = $("sheetNow");
-    if (node) node.textContent = Model.formatNowLabel(new Date());
+    if (node) node.textContent = label;
+    const top = $("topNow");
+    if (top) top.textContent = label;
   }
 
   function renderHeader() {
