@@ -156,7 +156,8 @@
       if (assignedOnDay(teacher.id, weekday) && place.section !== "cikis") return false;
       const fixedDay = fixedDays[teacher.id];
       const dayPin = Number(state.dayPins[teacher.id] || 0);
-      if (!dayPin && fixedDay && place.section !== "cikis" && fixedDay !== weekday) return false;
+      const lockedDay = dayPin || fixedDay;
+      if (lockedDay && place.section !== "cikis" && lockedDay !== weekday) return false;
       if (place.section === "cikis" && teacherDays[teacher.id] && teacherDays[teacher.id]["cikis-" + weekday]) return false;
       const pinPlace = state.placePins[teacher.id];
       if (pinPlace && pinPlace !== place.id) {
@@ -270,8 +271,8 @@
       const candidates = teachers.filter(function (t) {
         if (!canPlace(t, weekday, place)) return false;
         const dayPin = Number(state.dayPins[t.id] || 0);
-        if (dayPin && dayPin !== weekday && !ignoreDayLock) return false;
-        if (!dayPin && fixedDays[t.id] && fixedDays[t.id] !== weekday) return false;
+        const lockedDay = dayPin || fixedDays[t.id];
+        if (lockedDay && lockedDay !== weekday) return false;
         const count = weekCount[t.id] || 0;
         if (count === 0) return true;
         if (count === 1 && allowSecond) return true;
@@ -488,7 +489,6 @@
     fill({ allowSecond: false, allowThird: false, ignoreDayLock: false });
     fill({ allowSecond: true, allowThird: false, ignoreDayLock: false });
     fill({ allowSecond: true, allowThird: true, ignoreDayLock: false });
-    fill({ allowSecond: true, allowThird: true, ignoreDayLock: true });
 
     ensureOrtaokulCoverage();
 
@@ -510,17 +510,16 @@
             assign(sortCandidates(waiting, place.id)[0], day.id, place);
             return;
           }
-          const sameDay = teachers.filter(function (teacher) {
-            if (!assignedOnDay(teacher.id, day.id)) return false;
-            if (!eligibleForPlace(teacher, place, teachers)) return false;
-            const pinPlace = state.placePins[teacher.id];
-            if (pinPlace && pinPlace !== place.id) return false;
-            if (fixedDays[teacher.id] && fixedDays[teacher.id] !== day.id) return false;
+          const freeSameDay = teachers.filter(function (teacher) {
+            if (assignedOnDay(teacher.id, day.id)) return false;
+            if (!canPlace(teacher, day.id, place)) return false;
+            const lockedDay = Number(state.dayPins[teacher.id] || 0) || fixedDays[teacher.id];
+            if (lockedDay && lockedDay !== day.id) return false;
             return true;
           });
           const needOrtaokul = ortaokulOnMain(day.id) < 2;
-          const preferred = needOrtaokul ? sameDay.filter(function (teacher) { return teacher.ortaokul; }) : [];
-          const chosen = sortCandidates(preferred.length ? preferred : sameDay, place.id)[0];
+          const preferred = needOrtaokul ? freeSameDay.filter(function (teacher) { return teacher.ortaokul; }) : [];
+          const chosen = sortCandidates(preferred.length ? preferred : freeSameDay, place.id)[0];
           if (chosen) assign(chosen, day.id, place);
         });
       });
@@ -999,11 +998,25 @@
         });
       }
       if (dayPin) {
-        const onDay = duties.some(function (d) { return d.weekday === dayPin; });
-        if (duties.length && !onDay) {
-          issues.push(teacher.name + " " + Model.weekdayName(dayPin) + " gününe sabit, ancak o gün nöbeti yok.");
-        }
+        duties.forEach(function (d) {
+          const place = Model.placeById(state, d.placeId);
+          if (place && place.section === "cikis") return;
+          if (d.weekday !== dayPin) {
+            issues.push(teacher.name + " " + Model.weekdayName(dayPin) + " gününe sabit, ancak " + Model.weekdayName(d.weekday) + " gününe yazılmış.");
+          }
+        });
       }
+      const mainDays = {};
+      duties.forEach(function (d) {
+        const place = Model.placeById(state, d.placeId);
+        if (!place || place.section === "cikis") return;
+        if (place.role === "idareci" || place.role === "anasinifi_sabah" || place.role === "anasinifi_oglen") return;
+        const stamp = String(d.weekday);
+        if (mainDays[stamp]) {
+          issues.push(teacher.name + " " + Model.weekdayName(d.weekday) + " gününde iki ana yere yazılmış.");
+        }
+        mainDays[stamp] = true;
+      });
     });
     return issues;
   }

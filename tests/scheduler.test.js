@@ -572,6 +572,40 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(state.weeks["2026-12-21"].keepSampleExits, true);
   });
 
+  it("sabit gün dışına ve aynı gün ikinci ana yere yazmaz", () => {
+    const state = Model.sampleState();
+    const first = Scheduler.generateWeek(state, "2026-12-28");
+    state.weeks["2026-12-28"] = {
+      weekStart: "2026-12-28",
+      assignments: first.assignments,
+      warnings: first.warnings,
+      ciftPlaces: first.ciftPlaces,
+      generatedAt: "2026-12-28T08:00:00.000Z",
+      keepSampleExits: false,
+    };
+    const second = Scheduler.generateWeek(state, "2027-01-04");
+    const mainPlaces = ["yer_bahce_kapi", "yer_bahce_ust", "yer_kat_zemin", "yer_kat_1", "yer_kat_2"];
+    [first, second].forEach((week) => {
+      state.teachers.forEach((teacher) => {
+        const pin = Number(state.dayPins[teacher.id] || 0);
+        const duties = week.assignments.filter((item) => item.teacherId === teacher.id && mainPlaces.includes(item.placeId));
+        duties.forEach((item) => {
+          if (pin) assert.equal(item.weekday, pin);
+        });
+        const days = duties.map((item) => item.weekday);
+        assert.equal(days.length, new Set(days).size);
+      });
+    });
+    const bahriye = state.teachers.find((teacher) => teacher.name === "BAHRİYE YAŞAR");
+    [first, second].forEach((week) => {
+      const duties = week.assignments.filter((item) => item.teacherId === bahriye.id && mainPlaces.includes(item.placeId));
+      assert.equal(duties.length, 1);
+      assert.equal(duties[0].weekday, 5);
+    });
+    assert.equal(state.weeks["2026-12-21"].assignments.length, 50);
+    assert.equal(state.weeks["2026-12-21"].keepSampleExits, true);
+  });
+
   it("aynı öğretmen kaydını bir kez tutar", () => {
     const state = Model.sampleState();
     const first = state.teachers[0];
