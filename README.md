@@ -58,7 +58,7 @@ npm run dist:win:portable
 4. **Çift nöbet** — aynı haftada birden fazla nöbet tutanlar
 5. **Ayarlar** — okul adı, müdür imzası, dört görev notu, yerler, öğretmen işaretleri, sabitleme, senkron ve yedek
 
-Her sekmenin sağ üstündeki **Kaydet** düğmesi veriyi bu bilgisayara yazar.
+Her sekmenin sağ üstündeki **Kaydet** düğmesi veriyi bu bilgisayara yazar. Kaydedilmiş haftadaki gün, yer, çift nöbet ve çıkış hücreleri olduğu gibi kalır. Uygulama açılışı, önceki veya sonraki hafta, örnek hafta ve takvim yükleme kayıtlı haftayı yeniden yazmaz. Kurallar yalnızca henüz kaydı olmayan yeni hafta kurulurken işler. **Çizelgeyi oluştur** o anki haftayı yeniden kurabilir.
 
 NÖBETÇİ İDARECİ satırında Fatma Koç ve Nurullah Ateş gün gün yer değiştirir. Bir hafta Fatma ile başladıysa sonraki hafta Nurullah ile başlar; bu sıra her hafta devam eder.
 

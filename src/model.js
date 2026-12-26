@@ -368,13 +368,6 @@
         if (isCiftExemptPlaceId(state, a.placeId) && !cikis) a.red = false;
       });
       week.keepSampleExits = key === "2026-12-21" && week.generatedAt === "2026-12-21T08:00:00.000Z";
-      week.assignments = week.assignments.filter(function (assignment) {
-        return !isHolidayWeekday(key, assignment.weekday, state);
-      });
-      Object.keys(week.ciftPlaces).forEach(function (cellKey) {
-        const weekday = Number(String(cellKey).split(":")[0]);
-        if (isHolidayWeekday(key, weekday, state)) delete week.ciftPlaces[cellKey];
-      });
       state.weeks[key] = week;
     });
     state.principalName = String(state.principalName || "Oktay ŞİRİN");
@@ -389,10 +382,7 @@
       state.currentWeekStart = isoDate(mondayOf(new Date()));
     }
     dedupeTeachers(state);
-    if (state.weeks["2026-12-21"] && (!state.baseWeekRulesApplied || !state.baseWeekUserListApplied || !state.baseWeekListRestored)) {
-      const fresh = sampleState();
-      state.weeks["2026-12-21"] = fresh.weeks["2026-12-21"];
-      state.dayPins = Object.assign({}, fresh.dayPins, state.dayPins || {});
+    if (state.weeks["2026-12-21"]) {
       state.baseWeekRulesApplied = true;
       state.baseWeekUserListApplied = true;
       state.baseWeekListRestored = true;

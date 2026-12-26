@@ -197,7 +197,8 @@
 
   function cellHtml(day, place, map) {
     const week = currentWeek();
-    if (Model.isHolidayWeekday(state.currentWeekStart, day.id, state)) {
+    const assignment = assignmentOf(map, day.id, place.id);
+    if (Model.isHolidayWeekday(state.currentWeekStart, day.id, state) && !(assignment && assignment.teacherId)) {
       return (
         '<td class="name-cell is-holiday" data-testid="sheet-cell-' +
         day.id +
@@ -210,7 +211,6 @@
         '"><span class="holiday-label">Resmi tatil</span></td>'
       );
     }
-    const assignment = assignmentOf(map, day.id, place.id);
     const selected = assignment ? assignment.teacherId : "";
     const teacher = Model.teacherById(state, selected);
     const cift = Scheduler.isCiftCell(week, day.id, place.id, state);
@@ -735,6 +735,18 @@
   }
 
   function loadSample() {
+    const savedWeeks = state.weeks || {};
+    const hasSavedWeek = Object.keys(savedWeeks).some((key) => weekIsCreated(savedWeeks[key]));
+    if (hasSavedWeek) {
+      if (!savedWeeks["2026-12-21"] || !weekIsCreated(savedWeeks["2026-12-21"])) {
+        const fresh = Model.sampleState();
+        state.weeks["2026-12-21"] = fresh.weeks["2026-12-21"];
+      }
+      setWeekStart("2026-12-21");
+      persist();
+      toast("Kayıtlı haftalar duruyor.");
+      return;
+    }
     const calendar = state.workCalendar;
     state = Model.normalizeState(Model.sampleState());
     if (calendar) state.workCalendar = calendar;
@@ -764,13 +776,6 @@
   async function applyCalendar(calendar) {
     state.workCalendar = calendar;
     state = Model.normalizeState(state);
-    const stay = state.currentWeekStart;
-    const starts = createdWeekStarts().filter((weekStart) => weekStart !== "2026-12-21").sort();
-    for (let i = 0; i < starts.length; i += 1) {
-      setWeekStart(starts[i]);
-      await generate(starts[i], { silent: true });
-    }
-    setWeekStart(stay);
     persist();
     render();
   }
@@ -801,14 +806,7 @@
     }
     if (weekStart) setWeekStart(weekStart);
     const week = currentWeek();
-    const sampleLocked =
-      state.currentWeekStart === "2026-12-21" &&
-      week.generatedAt === "2026-12-21T08:00:00.000Z";
-    if (sampleLocked) {
-      persist();
-      if (!silent) toast("Örnek hafta yüklendiği gibi kalır.");
-      return false;
-    }
+    if (silent && weekIsCreated(week)) return false;
     const result = Scheduler.generateWeek(state, state.currentWeekStart);
     week.assignments = result.assignments;
     week.warnings = result.warnings || [];
@@ -876,6 +874,13 @@
       return;
     }
     const next = Model.isoDate(Model.addDays(Model.mondayOf(last), 7));
+    const existing = state.weeks[next];
+    if (existing && weekIsCreated(existing)) {
+      setWeekStart(next);
+      persist();
+      render();
+      return;
+    }
     const filled = await generate(next);
     if (filled) toast("Yeni hafta oluşturuldu.");
   }
@@ -1036,7 +1041,7 @@
       const next = Model.isoDate(Model.addDays(Model.mondayOf(state.currentWeekStart), 7));
       setWeekStart(next);
       const week = currentWeek();
-      if (!week.assignments || !week.assignments.length) {
+      if (!weekIsCreated(week)) {
         await generate();
         return;
       }
@@ -1381,39 +1386,6 @@
     });
   }
 
-  function weekNeedsRepair(weekStart) {
-    const week = state.weeks[weekStart];
-    if (!weekIsCreated(week) || weekStart === "2026-12-21") return false;
-    const mainPlaces = ["yer_bahce_kapi", "yer_bahce_ust", "yer_kat_zemin", "yer_kat_1", "yer_kat_2"];
-    const holidayDuty = (week.assignments || []).some((item) => Model.isHolidayWeekday(weekStart, item.weekday, state));
-    if (holidayDuty) return true;
-    const missingPin = state.teachers.some((teacher) => {
-      const pin = Number(state.dayPins[teacher.id] || 0);
-      if (!pin || teacher.group !== "ogretmen" || teacher.excluded || !teacher.active) return false;
-      if (Model.isHolidayWeekday(weekStart, pin, state)) return false;
-      return !(week.assignments || []).some((item) => item.teacherId === teacher.id && item.weekday === pin && mainPlaces.includes(item.placeId));
-    });
-    if (missingPin) return true;
-    return Model.WEEKDAYS.some((day) => {
-      if (Model.isHolidayWeekday(weekStart, day.id, state)) return false;
-      return mainPlaces.some((placeId) => {
-        if (week.ciftPlaces && week.ciftPlaces[day.id + ":" + placeId]) return false;
-        return !(week.assignments || []).some((item) => item.weekday === day.id && item.placeId === placeId);
-      });
-    });
-  }
-
-  async function repairSavedWeeks() {
-    const stay = state.currentWeekStart;
-    const starts = createdWeekStarts().filter((weekStart) => weekStart !== "2026-12-21");
-    for (let i = 0; i < starts.length; i += 1) {
-      const weekStart = starts[i];
-      if (weekNeedsRepair(weekStart)) await generate(weekStart, { silent: true });
-      else Scheduler.refreshCikis(state, weekStart);
-    }
-    setWeekStart(stay);
-  }
-
   async function fillEmptyEarlierWeek() {
     const week = currentWeek();
     if (weekIsCreated(week)) return;
@@ -1428,7 +1400,6 @@
     state = Model.normalizeState(saved || Model.sampleState());
     config = Object.assign(Model.emptyConfig(), savedConfig || {});
     bind();
-    await repairSavedWeeks();
     await fillEmptyEarlierWeek();
     render();
     await Storage.saveState(state);
