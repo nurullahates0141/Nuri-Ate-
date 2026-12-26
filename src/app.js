@@ -135,7 +135,7 @@
     pool
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name, "tr"))
-      .filter((t) => !place || Scheduler.eligibleForPlace(t, place, pool) || t.id === selectedId)
+      .filter((t) => !place || Scheduler.selectableForPlace(t, place, pool) || t.id === selectedId)
       .forEach((t) => {
         opts.push(
           '<option value="' + t.id + '"' + (t.id === selectedId ? " selected" : "") + ">" + escapeHtml(t.name) + "</option>"
@@ -721,7 +721,6 @@
     const week = currentWeek();
     const sampleLocked =
       state.currentWeekStart === "2026-12-21" &&
-      week.keepSampleExits &&
       week.generatedAt === "2026-12-21T08:00:00.000Z";
     if (sampleLocked) {
       persist();
@@ -906,7 +905,12 @@
         toast("Bu yer çift nöbete girmez.");
         return;
       }
-      const on = Scheduler.toggleCiftCell(week, Number(cell.dataset.weekday), placeId, state);
+      const weekday = Number(cell.dataset.weekday);
+      if (Scheduler.isReservedPlace(state, weekday, placeId)) {
+        toast("Yeri sabit öğretmenin yerine dokunulmaz.");
+        return;
+      }
+      const on = Scheduler.toggleCiftCell(week, weekday, placeId, state);
       persist();
       toast(on ? "Hücre çift nöbet yeri oldu." : "Çift nöbet yeri kaldırıldı.");
     });
@@ -1260,12 +1264,43 @@
     });
   }
 
+  function weekNeedsRepair(weekStart) {
+    const week = state.weeks[weekStart];
+    if (!weekIsCreated(week) || weekStart === "2026-12-21") return false;
+    const mainPlaces = ["yer_bahce_kapi", "yer_bahce_ust", "yer_kat_zemin", "yer_kat_1", "yer_kat_2"];
+    const missingPin = state.teachers.some((teacher) => {
+      const pin = Number(state.dayPins[teacher.id] || 0);
+      if (!pin || teacher.group !== "ogretmen" || teacher.excluded || !teacher.active) return false;
+      return !(week.assignments || []).some((item) => item.teacherId === teacher.id && item.weekday === pin && mainPlaces.includes(item.placeId));
+    });
+    if (missingPin) return true;
+    return Model.WEEKDAYS.some((day) =>
+      mainPlaces.some((placeId) => {
+        if (week.ciftPlaces && week.ciftPlaces[day.id + ":" + placeId]) return false;
+        return !(week.assignments || []).some((item) => item.weekday === day.id && item.placeId === placeId);
+      })
+    );
+  }
+
+  async function repairSavedWeeks() {
+    const stay = state.currentWeekStart;
+    if (state.weeks["2026-12-21"]) Scheduler.refreshCikis(state, "2026-12-21");
+    const starts = createdWeekStarts().filter((weekStart) => weekStart !== "2026-12-21");
+    for (let i = 0; i < starts.length; i += 1) {
+      const weekStart = starts[i];
+      if (weekNeedsRepair(weekStart)) await generate(weekStart, { silent: true });
+      else Scheduler.refreshCikis(state, weekStart);
+    }
+    setWeekStart(stay);
+  }
+
   async function boot() {
     const saved = await Storage.loadState();
     const savedConfig = await Storage.loadConfig();
     state = Model.normalizeState(saved || Model.sampleState());
     config = Object.assign(Model.emptyConfig(), savedConfig || {});
     bind();
+    await repairSavedWeeks();
     render();
     await Storage.saveState(state);
     await autoCreateEndedWeeks();

@@ -332,9 +332,7 @@
         const cikis = a.placeId === "yer_cikis_bahce_kapi" || a.placeId === "yer_cikis_kat_2" || (place && place.section === "cikis");
         if (isCiftExemptPlaceId(state, a.placeId) && !cikis) a.red = false;
       });
-      week.keepSampleExits = Boolean(week.keepSampleExits) || (
-        key === "2026-12-21" && week.generatedAt === "2026-12-21T08:00:00.000Z"
-      );
+      week.keepSampleExits = false;
       state.weeks[key] = week;
     });
     state.principalName = String(state.principalName || "Oktay ŞİRİN");
@@ -349,6 +347,12 @@
       state.currentWeekStart = isoDate(mondayOf(new Date()));
     }
     dedupeTeachers(state);
+    if (state.weeks["2026-12-21"] && !state.baseWeekRulesApplied) {
+      const fresh = sampleState();
+      state.weeks["2026-12-21"] = fresh.weeks["2026-12-21"];
+      state.dayPins = Object.assign({}, fresh.dayPins, state.dayPins || {});
+      state.baseWeekRulesApplied = true;
+    }
     if (!state.sampleDayPinsApplied && state.weeks["2026-12-21"]) {
       const pins = sampleOrdinaryDayPins(state);
       Object.keys(pins).forEach(function (teacherId) {
@@ -490,43 +494,44 @@
       return names.map(function (entry, index) {
         const red = typeof entry === "object";
         const name = red ? entry.name : entry;
+        if (!name) return null;
         return {
           weekday: index + 1,
           placeId: placeId,
           teacherId: byName[name],
           red: red,
         };
-      });
+      }).filter(Boolean);
     }
 
     const assignments = []
       .concat(cell("yer_idareci", ["FATMA KOÇ", "NURULLAH ATEŞ", "FATMA KOÇ", "NURULLAH ATEŞ", "FATMA KOÇ"]))
       .concat(cell("yer_ana_sabah", ["ESMANUR ÇALIŞKAN", "VİLDAN KILIÇ", "ZEYNEP B. EMREM", "ESMANUR ÇALIŞKAN", "VİLDAN KILIÇ"]))
       .concat(cell("yer_ana_oglen", ["ESANUR EMREM", "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT", "ESANUR EMREM", "ZEYNEP E. SEVİMLİ"]))
-      .concat(cell("yer_bahce_kapi", ["ÖMER TAN", "SİBEL YILDIZ", "BÜŞRA ÇELTİK", "MELİKE AKYILDIZ", { name: "TUĞBA SAY" }]))
-      .concat(cell("yer_bahce_ust", ["SEMİH TEMEL", { name: "HABİBE BAKAN" }, "TOLGA UÇAR", "M. GAMZE SÜRÜCÜ", "İREM ATABEK"]))
-      .concat(cell("yer_kat_zemin", ["ELİF HOROZ", "YAKUP CİĞERLİ", "ÖZGÜ GÜNGÖR", { name: "TARIK B. ÇALIKOĞLU" }, "HABİBE BAKAN"]))
+      .concat(cell("yer_bahce_kapi", ["ÖMER TAN", "SİBEL YILDIZ", "BÜŞRA ÇELTİK", "MELİKE AKYILDIZ", ""]))
+      .concat(cell("yer_bahce_ust", ["SEMİH TEMEL", "", "TOLGA UÇAR", "M. GAMZE SÜRÜCÜ", "İREM ATABEK"]))
+      .concat(cell("yer_kat_zemin", ["ELİF HOROZ", "YAKUP CİĞERLİ", "ÖZGÜ GÜNGÖR", "", "HABİBE BAKAN"]))
       .concat(cell("yer_kat_1", ["ŞEYDA A. HAVA", "KÜBRA S. GÜLEŞ", "KÜBRA ÇETİN", "EDA TÜRK", "FATMA A. YAYLA"]))
       .concat(cell("yer_kat_2", ["TARIK B. ÇALIKOĞLU", "TUĞBA SAY", "DERYA EREKLİ", "TUĞBA GÜNEŞ", "BAHRİYE YAŞAR"]))
-      .concat(cell("yer_cikis_bahce_kapi", ["SEMİH TEMEL", { name: "HABİBE BAKAN" }, "TOLGA UÇAR", "TUĞBA GÜNEŞ", { name: "TUĞBA SAY" }]))
-      .concat(cell("yer_cikis_kat_2", ["ELİF HOROZ", "TUĞBA SAY", "KÜBRA ÇETİN", { name: "TARIK B. ÇALIKOĞLU" }, "FATMA A. YAYLA"]));
+      .concat(cell("yer_cikis_bahce_kapi", ["SEMİH TEMEL", "", "TOLGA UÇAR", "", "HABİBE BAKAN"]))
+      .concat(cell("yer_cikis_kat_2", ["TARIK B. ÇALIKOĞLU", "TUĞBA SAY", "KÜBRA ÇETİN", "TUĞBA GÜNEŞ", "FATMA A. YAYLA"]));
 
-    const ciftPlaces = {};
-    assignments.forEach(function (a) {
-      if (a.red && a.placeId !== "yer_cikis_bahce_kapi" && a.placeId !== "yer_cikis_kat_2") {
-        ciftPlaces[a.weekday + ":" + a.placeId] = true;
-      }
-    });
+    const ciftPlaces = {
+      "2:yer_bahce_ust": true,
+      "4:yer_kat_zemin": true,
+      "5:yer_bahce_kapi": true,
+    };
     state.weeks["2026-12-21"] = {
       weekStart: "2026-12-21",
       generatedAt: "2026-12-21T08:00:00.000Z",
       assignments: assignments,
       warnings: [],
       ciftPlaces: ciftPlaces,
-      keepSampleExits: true,
+      keepSampleExits: false,
     };
     state.dayPins = sampleOrdinaryDayPins(state);
     state.sampleDayPinsApplied = true;
+    state.baseWeekRulesApplied = true;
     return state;
   }
 
