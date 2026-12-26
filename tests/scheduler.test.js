@@ -660,6 +660,7 @@ describe("nöbet çizelgesi üretici", () => {
     const text = Buffer.from(bytes).toString("utf8");
     assert.ok(text.includes("xl/workbook.xml"));
     assert.ok(text.includes("21 - 25 ARALIK 2026"));
+    assert.ok(text.includes("2026-2027"));
     assert.ok(text.includes("orientation=\"landscape\""));
     assert.equal(text.includes("mso-application"), false);
   });
@@ -1097,4 +1098,98 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(normalized.teachers.filter((teacher) => teacher.name === first.name).length, 1);
     assert.equal(normalized.weeks["2026-12-21"].assignments[0].teacherId, first.id);
   });
+
+  it("başlıkta eğitim yılı ve gün adlı güncel tarih yazar", () => {
+    assert.equal(Model.schoolYearLabel("2026-12-21"), "2026-2027");
+    assert.equal(Model.schoolYearLabel("2026-09-14"), "2026-2027");
+    assert.equal(Model.formatNowLabel(new Date(2026, 11, 26, 16, 5, 9)), "Cumartesi 26 Aralık 2026 16:05:09");
+  });
+
+  it("sabit gün uyarısını açıklama metninden ayırır, yerleşimi değiştirmez", () => {
+    const state = Model.sampleState();
+    const week = state.weeks["2026-12-21"];
+    const kubra = state.teachers.find((teacher) => teacher.name === "KÜBRA ÇETİN");
+    const bahriye = state.teachers.find((teacher) => teacher.name === "BAHRİYE YAŞAR");
+    const tuesday = week.assignments.find((item) => item.weekday === 2 && item.placeId === "yer_kat_1");
+    const thursday = week.assignments.find((item) => item.weekday === 4 && item.placeId === "yer_kat_2");
+    tuesday.teacherId = kubra.id;
+    thursday.teacherId = bahriye.id;
+    const issues = Scheduler.pinViolations(state, "2026-12-21");
+    assert.equal(issues.some((item) => item === "KÜBRA ÇETİN Çarşamba gününe sabit, ancak Salı gününe yazılmış."), true);
+    assert.equal(issues.some((item) => item === "BAHRİYE YAŞAR Cuma gününe sabit, ancak Perşembe gününe yazılmış."), true);
+    const shown = issues
+      .filter((warning, index, list) => list.indexOf(warning) === index)
+      .filter((warning) => !/gününe sabit, ancak .+ gününe yazılmış\./.test(warning));
+    assert.equal(shown.some((item) => /gününe sabit, ancak/.test(item)), false);
+    assert.equal(week.assignments.find((item) => item.weekday === 2 && item.placeId === "yer_kat_1").teacherId, kubra.id);
+    assert.equal(week.assignments.find((item) => item.weekday === 4 && item.placeId === "yer_kat_2").teacherId, bahriye.id);
+
+    const other = state.teachers.find((teacher) => teacher.name === "ÖMER TAN");
+    week.assignments.push({ weekday: 1, placeId: "yer_bahce_kapi", teacherId: other.id });
+    week.assignments.push({ weekday: 1, placeId: "yer_bahce_ust", teacherId: other.id });
+    const real = Scheduler.pinViolations(state, "2026-12-21")
+      .filter((warning) => !/gününe sabit, ancak .+ gününe yazılmış\./.test(warning));
+    assert.equal(real.some((item) => item.indexOf("iki ana yere yazılmış") >= 0), true);
+  });
+
+  it("pdf iş takviminden tatil aralıklarını okur, taramayı reddeder", async () => {
+    const pdf = textPdf([
+      "1. Donem Ara Tatil",
+      "16-20 Kasim 2026",
+      "Yariyil Tatili",
+      "25 Ocak-05 Subat 2027",
+      "Yilbasi Tatili",
+      "01 Ocak 2027 Cuma",
+      "Cumhuriyet Bayrami",
+      "29 Ekim 2026 Persembe",
+      "Ramazan Bayrami",
+      "08-11 Mart 2027 (3,5 gun)",
+      "Egitim Yilinin Baslangici",
+      "14 Eylul 2026 Pazartesi",
+    ]);
+    const calendar = await Calendar.parseCalendarFile("takvim.pdf", pdf);
+    assert.equal(calendar.closedDates.includes("2026-11-16"), true);
+    assert.equal(calendar.closedDates.includes("2026-11-20"), true);
+    assert.equal(calendar.closedDates.includes("2027-01-25"), true);
+    assert.equal(calendar.closedDates.includes("2027-02-05"), true);
+    assert.equal(calendar.closedDates.includes("2027-01-01"), true);
+    assert.equal(calendar.closedDates.includes("2026-10-29"), true);
+    assert.equal(calendar.closedDates.includes("2027-03-08"), false);
+    assert.equal(calendar.closedDates.includes("2027-03-09"), true);
+    assert.equal(calendar.closedDates.includes("2027-03-11"), true);
+    assert.equal(calendar.closedDates.includes("2026-09-14"), false);
+
+    const scanned = Buffer.from("%PDF-1.4\n1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] /Contents 4 0 R >>endobj\n4 0 obj<< /Length 0 >>stream\n\nendstream\nendobj\ntrailer<< /Root 1 0 R >>\n%%EOF\n");
+    await assert.rejects(() => Calendar.parseCalendarFile("tarama.pdf", scanned), /tarama gibi görünüyor/);
+  });
 });
+
+function textPdf(lines) {
+  const content = ["BT /F1 12 Tf 40 760 Td"];
+  lines.forEach((line, index) => {
+    const safe = String(line).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+    content.push((index ? "0 -16 Td " : "") + "(" + safe + ") Tj");
+  });
+  content.push("ET");
+  const stream = content.join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    "<< /Length " + Buffer.byteLength(stream) + " >>\nstream\n" + stream + "\nendstream",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(body));
+    body += (index + 1) + " 0 obj\n" + object + "\nendobj\n";
+  });
+  const xref = Buffer.byteLength(body);
+  body += "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+  offsets.slice(1).forEach((offset) => {
+    body += String(offset).padStart(10, "0") + " 00000 n \n";
+  });
+  body += "trailer<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+  return Buffer.from(body);
+}

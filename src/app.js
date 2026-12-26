@@ -164,6 +164,11 @@
     return "Öğretmen";
   }
 
+  function updateSheetClock() {
+    const node = $("sheetNow");
+    if (node) node.textContent = Model.formatNowLabel(new Date());
+  }
+
   function renderHeader() {
     $("schoolTitle").textContent = state.schoolName || "Nöbet Çizelgesi";
     const ready = config.workerUrl && config.syncKey && config.syncToken;
@@ -286,6 +291,9 @@
 
   function renderSchedule() {
     $("weekLabel").textContent = Model.weekLabel(state.currentWeekStart);
+    if ($("sheetYear")) $("sheetYear").textContent = Model.schoolYearLabel(state.currentWeekStart);
+    if ($("sheetWeek")) $("sheetWeek").textContent = Model.sheetWeekLabel(state.currentWeekStart);
+    updateSheetClock();
     renderWeekList();
     const lastCreated = lastCreatedWeekStart();
     const firstWrap = $("firstWeekWrap");
@@ -327,7 +335,9 @@
 
     const warnings = []
       .concat(week.warnings || [])
-      .concat(Scheduler.pinViolations(state, state.currentWeekStart));
+      .concat(Scheduler.pinViolations(state, state.currentWeekStart))
+      .filter((warning, index, list) => list.indexOf(warning) === index)
+      .filter((warning) => !/gününe sabit, ancak .+ gününe yazılmış\./.test(warning));
     const box = $("scheduleWarnings");
     if (warnings.length) {
       box.classList.remove("hidden");
@@ -1424,6 +1434,7 @@
     await Storage.saveState(state);
     await autoCreateEndedWeeks();
     setInterval(autoCreateEndedWeeks, 30 * 60 * 1000);
+    setInterval(updateSheetClock, 1000);
   }
 
   boot();

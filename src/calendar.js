@@ -67,22 +67,142 @@
   function parseRange(text) {
     const raw = String(text || "").trim();
     if (!raw) return null;
-    const single = parseOneDate(raw);
-    if (single) return { start: single, end: single };
     const folded = fold(raw).replace(/\s+/g, " ");
+    const cross = folded.match(/(\d{1,2})\s+([a-z]+)\s*[-–]\s*(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
+    if (cross && MONTHS[cross[2]] && MONTHS[cross[4]]) {
+      const start = iso(Number(cross[5]), MONTHS[cross[2]], Number(cross[1]));
+      const endYear = Number(cross[5]) + (MONTHS[cross[4]] < MONTHS[cross[2]] ? 1 : 0);
+      const end = iso(endYear, MONTHS[cross[4]], Number(cross[3]));
+      if (start && end) return { start: start, end: end };
+    }
     const sameMonth = folded.match(/(\d{1,2})\s*[-–]\s*(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
     if (sameMonth && MONTHS[sameMonth[3]]) {
       const start = iso(Number(sameMonth[4]), MONTHS[sameMonth[3]], Number(sameMonth[1]));
       const end = iso(Number(sameMonth[4]), MONTHS[sameMonth[3]], Number(sameMonth[2]));
       if (start && end) return { start: start, end: end };
     }
+    const dottedRange = raw.match(/(\d{1,2}[./]\d{1,2}[./]\d{4})\s*[-–]\s*(\d{1,2}[./]\d{1,2}[./]\d{4})/);
+    if (dottedRange) {
+      const start = parseOneDate(dottedRange[1]);
+      const end = parseOneDate(dottedRange[2]);
+      if (start && end) return { start: start, end: end };
+    }
+    const single = parseOneDate(raw);
+    if (single) return { start: single, end: single };
     const parts = raw.split(/\s*[-–]\s*|\s+ile\s+/i);
     if (parts.length >= 2) {
       const start = parseOneDate(parts[0]);
       const end = parseOneDate(parts[parts.length - 1]);
       if (start && end) return { start: start, end: end };
+      if (!start && end) {
+        const year = Number(String(end).slice(0, 4));
+        const namedStart = fold(parts[0]).match(/(\d{1,2})\s+([a-z]+)/);
+        if (namedStart && MONTHS[namedStart[2]]) {
+          const filled = iso(year, MONTHS[namedStart[2]], Number(namedStart[1]));
+          if (filled) return { start: filled, end: end };
+        }
+      }
     }
     return null;
+  }
+
+  function findRangeInText(text) {
+    const raw = String(text || "").replace(/\([^)]*\)/g, " ").replace(/\b(pazartesi|sali|salı|carsamba|çarşamba|persembe|perşembe|cuma|cumartesi|pazar)\b/gi, " ");
+    const direct = parseRange(raw);
+    if (direct) return direct;
+    const folded = fold(raw).replace(/\s+/g, " ");
+    const cross = folded.match(/(\d{1,2})\s+([a-z]+)\s*[-–]\s*(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
+    if (cross && MONTHS[cross[2]] && MONTHS[cross[4]]) {
+      const start = iso(Number(cross[5]), MONTHS[cross[2]], Number(cross[1]));
+      const end = iso(Number(cross[5]), MONTHS[cross[4]], Number(cross[3]));
+      if (start && end) return { start: start, end: end };
+    }
+    const same = folded.match(/(\d{1,2})\s*[-–]\s*(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
+    if (same && MONTHS[same[3]]) {
+      const start = iso(Number(same[4]), MONTHS[same[3]], Number(same[1]));
+      const end = iso(Number(same[4]), MONTHS[same[3]], Number(same[2]));
+      if (start && end) return { start: start, end: end };
+    }
+    const one = folded.match(/(\d{1,2})\s+([a-z]+)\s+(\d{4})/);
+    if (one && MONTHS[one[2]]) {
+      const day = iso(Number(one[3]), MONTHS[one[2]], Number(one[1]));
+      if (day) return { start: day, end: day };
+    }
+    const dotted = raw.match(/(\d{1,2}[./]\d{1,2}[./]\d{4})(?:\s*[-–]\s*(\d{1,2}[./]\d{1,2}[./]\d{4}))?/);
+    if (dotted) {
+      const start = parseOneDate(dotted[1]);
+      const end = dotted[2] ? parseOneDate(dotted[2]) : start;
+      if (start && end) return { start: start, end: end };
+    }
+    return null;
+  }
+
+  function holidayKindFromText(text) {
+    const value = fold(text);
+    if (!value) return "";
+    if (/(baslangic|baslangici|sona ermesi|sona erer|toplant|uyum egitim|mesleki calis|kurul)/.test(value) && value.indexOf("tatil") < 0 && value.indexOf("bayram") < 0) {
+      return "";
+    }
+    if (/(^|[^0-9])0?1 mayis\b/.test(value) || value.indexOf("emek ve dayanisma") >= 0) return "resmi";
+    return classify(text);
+  }
+
+  function isNarrativeLine(line) {
+    const value = fold(line);
+    if (String(line || "").length > 90) return true;
+    return /(tarihlerinde|gundur|fikrasi|sayilmaktadir|hukumleri|dogrultusunda)/.test(value);
+  }
+
+  function hasHalfDayMark(text) {
+    const value = fold(text);
+    return /\d\s*,\s*5\s*gun/.test(value) || value.indexOf("yarim") >= 0 || value.indexOf("arife") >= 0;
+  }
+
+  function pushHolidayEntry(entries, kind, range, label) {
+    const start = range.start;
+    const end = range.end < range.start ? range.start : range.end;
+    if (hasHalfDayMark(label) && start !== end) {
+      entries.push({ kind: "arife", start: start, end: start, label: label });
+      const next = addDays(start, 1);
+      if (next && next <= end) entries.push({ kind: kind === "arife" ? "resmi" : kind, start: next, end: end, label: label });
+      return;
+    }
+    entries.push({
+      kind: kind,
+      start: start,
+      end: end,
+      label: label,
+    });
+  }
+
+  function entriesFromText(text) {
+    const lines = String(text || "").split(/\n+/).map(function (line) { return line.replace(/\s+/g, " ").trim(); }).filter(Boolean);
+    const entries = [];
+    let pendingKind = "";
+    let pendingLabel = "";
+    lines.forEach(function (line) {
+      if (isNarrativeLine(line)) {
+        pendingKind = "";
+        pendingLabel = "";
+        return;
+      }
+      const kind = holidayKindFromText(line);
+      const range = findRangeInText(line);
+      if (range && (kind || pendingKind)) {
+        pushHolidayEntry(entries, kind || pendingKind, range, pendingLabel ? pendingLabel + " " + line : line);
+        pendingKind = "";
+        pendingLabel = "";
+        return;
+      }
+      if (kind && !range) {
+        pendingKind = kind;
+        pendingLabel = line;
+        return;
+      }
+      pendingKind = "";
+      pendingLabel = "";
+    });
+    return entries;
   }
 
   function classify(text) {
@@ -323,6 +443,352 @@
     };
   }
 
+  async function inflateZlib(bytes) {
+    if (typeof process !== "undefined" && process.versions && process.versions.node) {
+      const zlib = require("zlib");
+      try {
+        return new Uint8Array(zlib.inflateSync(Buffer.from(bytes)));
+      } catch (err) {
+        return new Uint8Array(zlib.inflateRawSync(Buffer.from(bytes)));
+      }
+    }
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  function pdfBytes(data) {
+    if (typeof data === "string") return new TextEncoder().encode(data);
+    if (data instanceof Uint8Array) return data;
+    if (data && data.buffer) return new Uint8Array(data.buffer, data.byteOffset || 0, data.byteLength || data.length);
+    return new Uint8Array(data || []);
+  }
+
+  function latin1(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 1) out += String.fromCharCode(bytes[i]);
+    return out;
+  }
+
+  function parsePdfObjects(bytes) {
+    const text = latin1(bytes);
+    const objects = {};
+    const re = /(\d+)\s+0\s+obj/g;
+    let match;
+    while ((match = re.exec(text))) {
+      const num = Number(match[1]);
+      const start = match.index + match[0].length;
+      const end = text.indexOf("endobj", start);
+      if (end < 0) continue;
+      objects[num] = { body: text.slice(start, end), start: start };
+    }
+    return { text: text, objects: objects };
+  }
+
+  async function pdfStreamBytes(objectBody) {
+    const marker = objectBody.indexOf("stream");
+    if (marker < 0) return null;
+    let start = marker + 6;
+    if (objectBody[start] === "\r") start += 1;
+    if (objectBody[start] === "\n") start += 1;
+    const end = objectBody.lastIndexOf("endstream");
+    if (end < 0) return null;
+    let raw = objectBody.slice(start, end);
+    if (raw.endsWith("\r\n")) raw = raw.slice(0, -2);
+    else if (raw.endsWith("\n") || raw.endsWith("\r")) raw = raw.slice(0, -1);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i) & 0xff;
+    if (/\/Filter\s*\/FlateDecode/.test(objectBody) || /\/Filter\s*\[\s*\/FlateDecode/.test(objectBody)) {
+      return inflateZlib(bytes);
+    }
+    return bytes;
+  }
+
+  function parseCMap(text) {
+    const mapping = {};
+    String(text || "").replace(/beginbfchar([\s\S]*?)endbfchar/g, function (_, body) {
+      const re = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;
+      let match;
+      while ((match = re.exec(body))) {
+        mapping[parseInt(match[1], 16)] = utf16Hex(match[2]);
+      }
+      return "";
+    });
+    String(text || "").replace(/beginbfrange([\s\S]*?)endbfrange/g, function (_, body) {
+      const simple = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;
+      let match;
+      while ((match = simple.exec(body))) {
+        const from = parseInt(match[1], 16);
+        const to = parseInt(match[2], 16);
+        const base = parseInt(match[3], 16);
+        for (let code = from; code <= to; code += 1) mapping[code] = String.fromCharCode(base + (code - from));
+      }
+      const listed = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\[([\s\S]*?)\]/g;
+      while ((match = listed.exec(body))) {
+        const from = parseInt(match[1], 16);
+        const values = match[3].match(/<([0-9A-Fa-f]+)>/g) || [];
+        values.forEach(function (item, index) {
+          mapping[from + index] = utf16Hex(item.slice(1, -1));
+        });
+      }
+      return "";
+    });
+    return mapping;
+  }
+
+  function utf16Hex(hex) {
+    const clean = String(hex || "");
+    let out = "";
+    for (let i = 0; i + 3 < clean.length + 1; i += 4) {
+      const unit = clean.slice(i, i + 4);
+      if (unit.length < 4) break;
+      out += String.fromCharCode(parseInt(unit, 16));
+    }
+    return out || "";
+  }
+
+  function decodePdfLiteral(value) {
+    let out = "";
+    for (let i = 0; i < value.length; i += 1) {
+      if (value[i] !== "\\") {
+        out += value[i];
+        continue;
+      }
+      const next = value[i + 1] || "";
+      const map = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", "(": "(", ")": ")", "\\": "\\" };
+      if (map[next]) {
+        out += map[next];
+        i += 1;
+        continue;
+      }
+      if (/[0-7]/.test(next)) {
+        let oct = next;
+        i += 1;
+        if (/[0-7]/.test(value[i + 1] || "")) {
+          oct += value[i + 1];
+          i += 1;
+        }
+        if (/[0-7]/.test(value[i + 1] || "")) {
+          oct += value[i + 1];
+          i += 1;
+        }
+        out += String.fromCharCode(parseInt(oct, 8));
+        continue;
+      }
+      out += next;
+      i += 1;
+    }
+    return out;
+  }
+
+  function decodePdfHex(hex, font) {
+    const clean = String(hex || "").replace(/\s+/g, "");
+    if (!clean) return "";
+    if (font && font.cmap) {
+      let out = "";
+      const width = font.identity || clean.length % 4 === 0 ? 4 : 2;
+      void width;
+      for (let i = 0; i + width <= clean.length; i += width) {
+        const code = parseInt(clean.slice(i, i + width), 16);
+        out += font.cmap[code] || "";
+      }
+      return out;
+    }
+    let out = "";
+    for (let i = 0; i + 1 < clean.length; i += 2) out += String.fromCharCode(parseInt(clean.slice(i, i + 2), 16));
+    return out;
+  }
+
+  function fontMapFromResources(resourceText, objects) {
+    const fonts = {};
+    let fontBlock = "";
+    const named = namedDict(resourceText, "Font");
+    if (named && /^\d+$/.test(named) && objects[Number(named)]) fontBlock = objects[Number(named)].body;
+    else fontBlock = named;
+    const re = /\/([A-Za-z0-9]+)\s+(\d+)\s+0\s+R/g;
+    let match;
+    while ((match = re.exec(fontBlock))) fonts[match[1]] = Number(match[2]);
+    return fonts;
+  }
+
+  async function loadFont(objects, fontNum, cache) {
+    if (cache[fontNum]) return cache[fontNum];
+    const body = (objects[fontNum] && objects[fontNum].body) || "";
+    const font = { cmap: null, identity: /\/Identity-H/.test(body) };
+    const toUnicode = body.match(/\/ToUnicode\s+(\d+)\s+0\s+R/);
+    if (toUnicode && objects[Number(toUnicode[1])]) {
+      const stream = await pdfStreamBytes(objects[Number(toUnicode[1])].body);
+      if (stream) font.cmap = parseCMap(latin1(stream));
+    }
+    cache[fontNum] = font;
+    return font;
+  }
+
+  function sliceDict(text, openIndex) {
+    let depth = 0;
+    for (let i = openIndex; i < text.length - 1; i += 1) {
+      if (text[i] === "<" && text[i + 1] === "<") {
+        depth += 1;
+        i += 1;
+      } else if (text[i] === ">" && text[i + 1] === ">") {
+        depth -= 1;
+        i += 1;
+        if (depth === 0) return text.slice(openIndex + 2, i - 1);
+      }
+    }
+    return "";
+  }
+
+  function namedDict(text, name) {
+    const marker = "/" + name;
+    const index = String(text || "").indexOf(marker);
+    if (index < 0) return "";
+    const after = text.slice(index + marker.length);
+    const trimmed = after.replace(/^\s*/, "");
+    if (trimmed.startsWith("<<")) return sliceDict(trimmed, 0);
+    const ref = trimmed.match(/^(\d+)\s+0\s+R/);
+    return ref ? ref[1] : "";
+  }
+
+  async function resolveResourceDict(body, objects) {
+    const marker = body.indexOf("/Resources");
+    if (marker >= 0) {
+      const after = body.slice(marker + "/Resources".length).replace(/^\s*/, "");
+      if (after.startsWith("<<")) return sliceDict(after, 0);
+      const ref = after.match(/^(\d+)\s+0\s+R/);
+      if (ref && objects[Number(ref[1])]) return objects[Number(ref[1])].body;
+    }
+    const ref = body.match(/\/Resources\s+(\d+)\s+0\s+R/);
+    if (ref && objects[Number(ref[1])]) return objects[Number(ref[1])].body;
+    return body;
+  }
+
+  async function extractPdfText(data) {
+    const bytes = pdfBytes(data);
+    if (latin1(bytes.slice(0, 5)) !== "%PDF-") throw new Error("PDF dosyası okunamadı.");
+    const parsed = parsePdfObjects(bytes);
+    const objects = parsed.objects;
+    const fontCache = {};
+    const lines = [];
+
+    async function fontsFor(resourceText) {
+      const ids = fontMapFromResources(resourceText || "", objects);
+      const fonts = {};
+      const names = Object.keys(ids);
+      for (let i = 0; i < names.length; i += 1) fonts[names[i]] = await loadFont(objects, ids[names[i]], fontCache);
+      return fonts;
+    }
+
+    async function readContent(content, fonts, seen) {
+      const text = latin1(content);
+      let current = null;
+      let line = "";
+      const token = /\/([A-Za-z0-9]+)\s+[\d.]+\s+Tf|\((?:\\.|[^\\)])*\)\s*Tj|<([0-9A-Fa-f\s]+)>\s*Tj|\[(.*?)\]\s*TJ|(-?[\d.]+)\s+(-?[\d.]+)\s+Td|T\*|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm|\/([A-Za-z0-9]+)\s+Do/g;
+      let match;
+      while ((match = token.exec(text))) {
+        const raw = match[0];
+        if (raw.endsWith("Tf")) {
+          current = raw.split(/\s+/)[0].slice(1);
+          continue;
+        }
+        if (raw.endsWith("Do")) {
+          if (line) {
+            lines.push(line);
+            line = "";
+          }
+          const name = match[12];
+          await drawXObject(name, fonts, seen);
+          continue;
+        }
+        if (raw.endsWith("Td") || raw === "T*" || raw.endsWith("Tm")) {
+          if (line) {
+            lines.push(line);
+            line = "";
+          }
+          continue;
+        }
+        const font = fonts[current] || null;
+        if (raw.endsWith("Tj") && raw[0] === "(") {
+          line += decodePdfLiteral(raw.slice(1, raw.lastIndexOf(")")));
+        } else if (raw.endsWith("Tj") && raw[0] === "<") {
+          line += decodePdfHex(match[2], font);
+        } else if (raw.endsWith("TJ")) {
+          const arr = match[3] || "";
+          const part = /\((?:\\.|[^\\)])*\)|<([0-9A-Fa-f\s]+)>/g;
+          let piece;
+          while ((piece = part.exec(arr))) {
+            if (piece[0][0] === "(") line += decodePdfLiteral(piece[0].slice(1, -1));
+            else line += decodePdfHex(piece[1], font);
+          }
+        }
+      }
+      if (line) lines.push(line);
+    }
+
+    async function drawXObject(name, fonts, seen) {
+      const ids = Object.keys(objects);
+      for (let i = 0; i < ids.length; i += 1) {
+        const body = objects[ids[i]].body;
+        if (body.indexOf("/Subtype /Form") < 0 && body.indexOf("/Subtype/Form") < 0) continue;
+        if (seen[ids[i]]) continue;
+        const stream = await pdfStreamBytes(body);
+        if (!stream) continue;
+        seen[ids[i]] = true;
+        const resources = await resolveResourceDict(body, objects);
+        const formFonts = await fontsFor(resources);
+        await readContent(stream, Object.keys(formFonts).length ? formFonts : fonts, seen);
+      }
+    }
+
+    const pageIds = Object.keys(objects).filter(function (id) {
+      const body = objects[id].body;
+      return /\/Type\s*\/Page\b/.test(body) && !/\/Type\s*\/Pages\b/.test(body);
+    });
+    const seen = {};
+    for (let p = 0; p < pageIds.length; p += 1) {
+      const body = objects[pageIds[p]].body;
+      const resources = await resolveResourceDict(body, objects);
+      const fonts = await fontsFor(resources);
+      const contentIds = [];
+      const single = body.match(/\/Contents\s+(\d+)\s+0\s+R/);
+      const many = body.match(/\/Contents\s*\[([\s\S]*?)\]/);
+      if (single) contentIds.push(Number(single[1]));
+      else if (many) {
+        const refs = many[1].match(/(\d+)\s+0\s+R/g) || [];
+        refs.forEach(function (ref) { contentIds.push(Number(String(ref).split(/\s+/)[0])); });
+      }
+      for (let c = 0; c < contentIds.length; c += 1) {
+        const contentObj = objects[contentIds[c]];
+        if (!contentObj) continue;
+        const stream = await pdfStreamBytes(contentObj.body);
+        if (stream) await readContent(stream, fonts, seen);
+      }
+      const xobjectDict = namedDict(resources, "XObject");
+      if (xobjectDict) {
+        const refs = xobjectDict.match(/\/([A-Za-z0-9]+)\s+(\d+)\s+0\s+R/g) || [];
+        for (let x = 0; x < refs.length; x += 1) {
+          const name = refs[x].replace(/^\//, "").split(/\s+/)[0];
+          await drawXObject(name, fonts, seen);
+        }
+      }
+    }
+
+    if (!lines.length) {
+      const ids = Object.keys(objects);
+      for (let i = 0; i < ids.length; i += 1) {
+        const stream = await pdfStreamBytes(objects[ids[i]].body);
+        if (stream && (latin1(stream).indexOf("Tj") >= 0 || latin1(stream).indexOf("TJ") >= 0)) {
+          await readContent(stream, {}, seen);
+        }
+      }
+    }
+    return lines.join("\n");
+  }
+
+  function pdfHasReadableText(text) {
+    const letters = String(text || "").replace(/[^A-Za-zÇĞİÖŞÜçğıöşü]/g, "");
+    return letters.length >= 12;
+  }
+
   async function parseCalendarFile(fileName, data) {
     const name = String(fileName || "").toLowerCase();
     let entries = [];
@@ -331,8 +797,14 @@
       entries = parseCsv(text);
     } else if (name.endsWith(".xlsx")) {
       entries = await parseXlsx(data);
+    } else if (name.endsWith(".pdf")) {
+      const text = await extractPdfText(data);
+      if (!pdfHasReadableText(text)) {
+        throw new Error("Bu PDF tarama gibi görünüyor. Metin okunamadı. Excel, CSV veya metin içeren bir PDF yükleyin.");
+      }
+      entries = entriesFromText(text);
     } else {
-      throw new Error("İş takvimi Excel (.xlsx) veya CSV olmalı.");
+      throw new Error("İş takvimi Excel (.xlsx), CSV veya PDF olmalı.");
     }
     const calendar = buildCalendar(fileName, entries);
     if (!calendar.closedDates.length) throw new Error("Takvimde resmi tatil veya ara tatil bulunamadı.");
@@ -343,6 +815,8 @@
     parseCalendarFile: parseCalendarFile,
     parseCsv: parseCsv,
     parseXlsx: parseXlsx,
+    extractPdfText: extractPdfText,
+    entriesFromText: entriesFromText,
     buildCalendar: buildCalendar,
     classify: classify,
     parseRange: parseRange,

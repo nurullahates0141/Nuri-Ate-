@@ -85,6 +85,39 @@
     });
   }
 
+  const WEEKDAY_NAMES_TR = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+  const MONTHS_TR = [
+    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+    "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
+  ];
+
+  function schoolYearLabel(weekStart) {
+    const start = mondayOf(weekStart);
+    const year = start.getFullYear();
+    const month = start.getMonth() + 1;
+    if (month >= 9) return year + "-" + (year + 1);
+    return year - 1 + "-" + year;
+  }
+
+  function formatNowLabel(date) {
+    const d = date instanceof Date ? date : new Date(date || Date.now());
+    return (
+      WEEKDAY_NAMES_TR[d.getDay()] +
+      " " +
+      d.getDate() +
+      " " +
+      MONTHS_TR[d.getMonth()] +
+      " " +
+      d.getFullYear() +
+      " " +
+      pad(d.getHours()) +
+      ":" +
+      pad(d.getMinutes()) +
+      ":" +
+      pad(d.getSeconds())
+    );
+  }
+
   function weekIsCreated(week) {
     return Boolean(week && ((week.assignments && week.assignments.length) || week.generatedAt));
   }
@@ -634,6 +667,8 @@
     mondayOf: mondayOf,
     addDays: addDays,
     formatTrDate: formatTrDate,
+    schoolYearLabel: schoolYearLabel,
+    formatNowLabel: formatNowLabel,
     weeksDueForAutoCreate: weeksDueForAutoCreate,
     weekLabel: weekLabel,
     sheetWeekLabel: sheetWeekLabel,

@@ -71,6 +71,11 @@
 
           <article class="sheet" id="rosterSheet" data-testid="roster-sheet">
             <div class="watermark" aria-hidden="true">Sayfa 1</div>
+            <div class="sheet-banner" data-testid="sheet-banner">
+              <span class="sheet-year" id="sheetYear" data-testid="sheet-year">2026-2027</span>
+              <span class="sheet-week" id="sheetWeek" data-testid="sheet-week">Hafta</span>
+              <span class="sheet-now" id="sheetNow" data-testid="sheet-now"></span>
+            </div>
             <table class="sheet-table" id="scheduleTable" data-testid="schedule-table">
               <thead></thead>
               <tbody></tbody>
@@ -236,9 +241,9 @@
             </div>
             <div class="card">
               <h2>İş takvimi</h2>
-              <p class="muted">Excel (.xlsx) veya CSV yükleyin. Resmi tatil, ara tatil ve yarıyıl tatili günleri çizelgede boş kalır ve Resmi tatil yazar. Arife yarım günü nöbet günü kalır. Takvim yoksa 1 Ocak ve diğer sabit resmi tatiller geçerlidir.</p>
+              <p class="muted">Excel (.xlsx), CSV veya PDF yükleyin. Resmi tatil, ara tatil ve yarıyıl tatili günleri çizelgede boş kalır ve Resmi tatil yazar. Arife yarım günü nöbet günü kalır. Takvim yoksa 1 Ocak ve diğer sabit resmi tatiller geçerlidir. Metni okunamayan tarama PDF kabul edilmez.</p>
               <label>İş takvimi dosyası
-                <input id="calendarFile" data-testid="calendar-file" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <input id="calendarFile" data-testid="calendar-file" type="file" accept=".xlsx,.csv,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
               </label>
               <div class="form-actions wrap">
                 <button type="button" class="btn" id="btnCalendarUpload" data-testid="btn-calendar-upload">İş takvimini yükle</button>
