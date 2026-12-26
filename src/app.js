@@ -269,11 +269,45 @@
       .join("");
   }
 
+  let openMonthKey = "";
+  let openMonthWeek = "";
+
   function renderWeekList() {
     const box = $("weekList");
     if (!box) return;
     const weeks = createdWeekStarts();
-    box.innerHTML = weeks
+    const currentMonth = Model.monthTabKey(state.currentWeekStart);
+    if (openMonthWeek !== state.currentWeekStart) {
+      openMonthKey = currentMonth;
+      openMonthWeek = state.currentWeekStart;
+    }
+    const groups = [];
+    weeks.forEach((weekStart) => {
+      const key = Model.monthTabKey(weekStart);
+      let group = groups.find((item) => item.key === key);
+      if (!group) {
+        group = { key: key, label: Model.monthTabLabel(weekStart), weeks: [] };
+        groups.push(group);
+      }
+      group.weeks.push(weekStart);
+    });
+    if (!groups.some((group) => group.key === openMonthKey)) openMonthKey = currentMonth;
+    const tabs = groups
+      .map((group) => {
+        const open = group.key === openMonthKey ? " is-open" : "";
+        return (
+          '<button type="button" class="month-tab' +
+          open +
+          '" data-testid="month-tab" data-month="' +
+          group.key +
+          '">' +
+          escapeHtml(group.label) +
+          "</button>"
+        );
+      })
+      .join("");
+    const openGroup = groups.find((group) => group.key === openMonthKey);
+    const buttons = (openGroup ? openGroup.weeks : [])
       .map((weekStart) => {
         const current = weekStart === state.currentWeekStart ? " is-current" : "";
         return (
@@ -287,6 +321,9 @@
         );
       })
       .join("");
+    box.innerHTML = weeks.length
+      ? '<div class="month-tabs" data-testid="month-tabs">' + tabs + "</div>" + '<div class="month-weeks">' + buttons + "</div>"
+      : "";
   }
 
   function renderSchedule() {
@@ -1069,6 +1106,13 @@
       toast(label + " silindi.");
     });
     $("weekList").addEventListener("click", async (event) => {
+      const month = event.target.closest("button[data-month]");
+      if (month) {
+        openMonthKey = month.dataset.month;
+        openMonthWeek = state.currentWeekStart;
+        renderWeekList();
+        return;
+      }
       const button = event.target.closest("button[data-week]");
       if (!button) return;
       setWeekStart(button.dataset.week);

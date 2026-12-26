@@ -75,11 +75,25 @@ textarea {
 }
 .new-week-bar.hidden, .date-pick.hidden { display: none; }
 .week-list {
-  display: flex; flex-wrap: wrap; gap: 8px;
+  display: flex; flex-direction: column; gap: 8px;
   margin: 0 0 12px;
 }
 .week-list:empty { display: none; }
-.week-list button {
+.month-tabs, .month-weeks { display: flex; flex-wrap: wrap; gap: 8px; }
+.month-tab {
+  border: 1px solid var(--line);
+  background: #efe8db;
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-weight: 700;
+}
+.month-tab.is-open {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.week-list button[data-week] {
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--ink);
@@ -87,7 +101,7 @@ textarea {
   padding: 6px 12px;
   font-weight: 650;
 }
-.week-list button.is-current {
+.week-list button[data-week].is-current {
   background: #1f4e79;
   border-color: #1f4e79;
   color: #fff;

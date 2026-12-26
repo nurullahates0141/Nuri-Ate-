@@ -143,6 +143,16 @@
     return due;
   }
 
+  function monthTabLabel(weekStart) {
+    const start = mondayOf(weekStart);
+    return MONTHS_TR[start.getMonth()] + " " + start.getFullYear();
+  }
+
+  function monthTabKey(weekStart) {
+    const start = mondayOf(weekStart);
+    return start.getFullYear() + "-" + String(start.getMonth() + 1).padStart(2, "0");
+  }
+
   function weekLabel(weekStart) {
     const start = mondayOf(weekStart);
     const end = addDays(start, 4);
@@ -674,6 +684,8 @@
     schoolYearLabel: schoolYearLabel,
     formatNowLabel: formatNowLabel,
     weeksDueForAutoCreate: weeksDueForAutoCreate,
+    monthTabLabel: monthTabLabel,
+    monthTabKey: monthTabKey,
     weekLabel: weekLabel,
     sheetWeekLabel: sheetWeekLabel,
     emptyState: emptyState,

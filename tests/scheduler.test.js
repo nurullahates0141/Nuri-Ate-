@@ -1099,6 +1099,14 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(normalized.weeks["2026-12-21"].assignments[0].teacherId, first.id);
   });
 
+  it("haftayı başladığı ayın sekmesine koyar", () => {
+    assert.equal(Model.monthTabLabel("2026-11-30"), "Kasım 2026");
+    assert.equal(Model.monthTabLabel("2026-12-28"), "Aralık 2026");
+    assert.equal(Model.monthTabLabel("2027-01-04"), "Ocak 2027");
+    assert.equal(Model.monthTabKey("2026-11-30"), "2026-11");
+    assert.equal(Model.monthTabKey("2026-12-28"), "2026-12");
+  });
+
   it("eğitim yılı ve üst çubuk tarih biçimini tutar", () => {
     assert.equal(Model.schoolYearLabel("2026-12-21"), "2026-2027");
     assert.equal(Model.schoolYearLabel("2026-09-14"), "2026-2027");
