@@ -328,8 +328,6 @@
 
   function renderSchedule() {
     $("weekLabel").textContent = Model.weekLabel(state.currentWeekStart);
-    if ($("sheetYear")) $("sheetYear").textContent = Model.schoolYearLabel(state.currentWeekStart);
-    if ($("sheetWeek")) $("sheetWeek").textContent = Model.sheetWeekLabel(state.currentWeekStart);
     updateSheetClock();
     renderWeekList();
     const lastCreated = lastCreatedWeekStart();

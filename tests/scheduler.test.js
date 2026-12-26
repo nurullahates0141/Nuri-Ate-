@@ -659,7 +659,7 @@ describe("nöbet çizelgesi üretici", () => {
     const text = Buffer.from(bytes).toString("utf8");
     assert.ok(text.includes("xl/workbook.xml"));
     assert.ok(text.includes("21 - 25 ARALIK 2026"));
-    assert.ok(text.includes("2026-2027"));
+    assert.equal(text.includes("2026-2027"), false);
     assert.ok(text.includes("orientation=\"landscape\""));
     assert.equal(text.includes("mso-application"), false);
   });

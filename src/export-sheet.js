@@ -69,14 +69,6 @@
     const week = currentWeek(state);
     const days = Model.WEEKDAYS;
     const rows = [];
-    rows.push([
-      Model.schoolYearLabel(state.currentWeekStart),
-      Model.sheetWeekLabel(state.currentWeekStart),
-      "",
-      "",
-      "",
-      "",
-    ]);
     rows.push([Model.sheetWeekLabel(state.currentWeekStart)].concat(days.map(function (d) { return d.header; })));
     Model.placesBySection(state, "main").forEach(function (place) {
       rows.push([place.name].concat(days.map(function (d) { return cellText(state, week, d.id, place.id); })));
@@ -195,17 +187,8 @@
       return rowNumber - 1;
     }
 
-    addRow(24, [
-      xlsxCell("A1", Model.schoolYearLabel(state.currentWeekStart), style.date),
-      xlsxCell("B1", Model.sheetWeekLabel(state.currentWeekStart), style.header),
-      xlsxCell("C1", "", style.header),
-      xlsxCell("D1", "", style.header),
-      xlsxCell("E1", "", style.header),
-      xlsxCell("F1", "", style.header),
-    ]);
-    merges.push("B1:E1");
-    addRow(24, [xlsxCell("A2", Model.sheetWeekLabel(state.currentWeekStart), style.date)].concat(
-      days.map(function (day, index) { return xlsxCell(colName(index + 1) + "2", day.header, style.header); })
+    addRow(24, [xlsxCell("A1", Model.sheetWeekLabel(state.currentWeekStart), style.date)].concat(
+      days.map(function (day, index) { return xlsxCell(colName(index + 1) + "1", day.header, style.header); })
     ));
 
     function placeRows(section) {
@@ -401,17 +384,6 @@
 
     let y = top;
     let x = left;
-    ctx.fillStyle = "#1f4e79";
-    ctx.fillRect(left, y, tableW, 40);
-    ctx.fillStyle = "#f4e4b3";
-    ctx.font = "700 18px 'Segoe UI', 'Noto Sans', sans-serif";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(Model.schoolYearLabel(state.currentWeekStart), left + 16, y + 20);
-    ctx.textAlign = "center";
-    ctx.fillText(Model.sheetWeekLabel(state.currentWeekStart), left + tableW / 2, y + 20);
-    y += 40;
-    x = left;
     drawCell(x, y, colW[0], rowH, "#1f4e79", Model.sheetWeekLabel(state.currentWeekStart), "#f4e4b3", 16);
     x += colW[0];
     days.forEach(function (day, index) {
