@@ -247,7 +247,7 @@ describe("nöbet çizelgesi üretici", () => {
     assert.deepEqual(thirdRow, ["FATMA KOÇ", "NURULLAH ATEŞ", "FATMA KOÇ", "NURULLAH ATEŞ", "FATMA KOÇ"]);
   });
 
-  it("anasınıfı sabah sabit kalır, öğlen her hafta sağa kayar", () => {
+  it("anasınıfı sabah sabit kalır, öğlen listedeki sırayla kesintisiz döner", () => {
     const state = Model.sampleState();
     const first = Scheduler.generateWeek(state, "2026-12-21");
     function row(result, placeId) {
@@ -274,7 +274,25 @@ describe("nöbet çizelgesi üretici", () => {
       "ESMANUR ÇALIŞKAN", "VİLDAN KILIÇ", "ZEYNEP B. EMREM", "ESMANUR ÇALIŞKAN", "",
     ]);
     assert.deepEqual(row(second, "yer_ana_oglen"), [
-      "ZEYNEP E. SEVİMLİ", "ESANUR EMREM", "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT", "",
+      "AYŞENUR Y. TURGUT", "ESANUR EMREM", "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT", "",
+    ]);
+
+    state.weeks["2026-12-28"] = {
+      weekStart: "2026-12-28",
+      assignments: second.assignments,
+      warnings: second.warnings,
+      ciftPlaces: second.ciftPlaces || {},
+      generatedAt: "2026-12-26T08:00:00.000Z",
+    };
+    const third = Scheduler.generateWeek(state, "2027-01-04");
+    assert.deepEqual(row(third, "yer_ana_sabah"), [
+      "ESMANUR ÇALIŞKAN", "VİLDAN KILIÇ", "ZEYNEP B. EMREM", "ESMANUR ÇALIŞKAN", "VİLDAN KILIÇ",
+    ]);
+    assert.deepEqual(row(third, "yer_ana_oglen"), [
+      "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT", "ESANUR EMREM", "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT",
+    ]);
+    assert.deepEqual(row({ assignments: state.weeks["2026-12-21"].assignments }, "yer_ana_oglen"), [
+      "ESANUR EMREM", "ZEYNEP E. SEVİMLİ", "AYŞENUR Y. TURGUT", "ESANUR EMREM", "ZEYNEP E. SEVİMLİ",
     ]);
   });
 
@@ -428,7 +446,7 @@ describe("nöbet çizelgesi üretici", () => {
     }
     assert.equal(nameAt(second, 1, "yer_idareci"), "NURULLAH ATEŞ");
     assert.equal(nameAt(second, 1, "yer_ana_sabah"), "ESMANUR ÇALIŞKAN");
-    assert.equal(nameAt(second, 1, "yer_ana_oglen"), "ZEYNEP E. SEVİMLİ");
+    assert.equal(nameAt(second, 1, "yer_ana_oglen"), "AYŞENUR Y. TURGUT");
     [1, 2, 3, 4, 5].forEach((day) => {
       const exits = second.assignments.filter((a) => a.weekday === day && (a.placeId === "yer_cikis_bahce_kapi" || a.placeId === "yer_cikis_kat_2"));
       if (Model.isHolidayWeekday("2026-12-28", day)) {

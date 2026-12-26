@@ -421,51 +421,7 @@
       assignNamedRow("yer_ana_sabah", kindergartenRow(state, weekStart, "morning"));
     }
     if (oglenPlace) {
-      const sampleOglen = rules.afternoonNames;
-      const prev = (state.weeks || {})[previousWeekStart(weekStart)];
-      const prevRow = {};
-      let hasPrev = false;
-      if (prev && oglenPlace) {
-        WEEKDAYS.forEach(function (day) {
-          const found = (prev.assignments || []).find(function (a) {
-            return a.weekday === day.id && a.placeId === oglenPlace.id;
-          });
-          if (found) {
-            const teacher = teachers.find(function (t) { return t.id === found.teacherId; });
-            if (teacher) {
-              prevRow[day.id] = teacher.name;
-              hasPrev = true;
-            }
-          }
-        });
-      }
-      if (prev && oglenPlace) {
-        const expectedPrev = oglenRowForWeek(prev.weekStart, state);
-        WEEKDAYS.forEach(function (day) {
-          if (prevRow[day.id]) return;
-          if (!Model.holidayBlocksDuty(prev.weekStart, day.id, state)) return;
-          prevRow[day.id] = expectedPrev[day.id];
-          hasPrev = true;
-        });
-      }
-      const source = hasPrev && prevRow[1] && prevRow[2] && prevRow[3] && prevRow[4] && prevRow[5] ? prevRow : sampleOglen;
-      let rotated = hasPrev && source === prevRow && rules.afternoonRotate
-        ? { 1: source[5], 2: source[1], 3: source[2], 4: source[3], 5: source[4] }
-        : (hasPrev && source === prevRow ? source : sampleOglen);
-      if (reverse && following) {
-        const nextRow = {};
-        WEEKDAYS.forEach(function (day) {
-          const found = (following.assignments || []).find(function (a) {
-            return a.weekday === day.id && a.placeId === oglenPlace.id;
-          });
-          const teacher = found && teachers.find(function (t) { return t.id === found.teacherId; });
-          if (teacher) nextRow[day.id] = teacher.name;
-        });
-        if (nextRow[1] && nextRow[2] && nextRow[3] && nextRow[4] && nextRow[5]) {
-          rotated = { 1: nextRow[2], 2: nextRow[3], 3: nextRow[4], 4: nextRow[5], 5: nextRow[1] };
-        }
-      }
-      assignNamedRow("yer_ana_oglen", rotated);
+      assignNamedRow("yer_ana_oglen", kindergartenRow(state, weekStart, "afternoon"));
     }
 
     const idareciPlace = places.find(function (p) { return p.role === "idareci" || p.id === "yer_idareci"; });
@@ -717,11 +673,41 @@
     });
   }
 
+  function afternoonCycleList(names) {
+    const list = [];
+    for (let day = 1; day <= 5; day += 1) {
+      const name = names[day];
+      if (name && list.indexOf(name) < 0) list.push(name);
+    }
+    return list;
+  }
+
+  function afternoonAnchor(state, weekStart) {
+    if ((state.weeks || {})["2026-12-21"]) return "2026-12-21";
+    const keys = Object.keys(state.weeks || {}).filter(function (key) {
+      const week = state.weeks[key];
+      return week && ((week.assignments && week.assignments.length) || week.generatedAt);
+    }).sort();
+    if (!keys.length) return weekStart;
+    return keys[0];
+  }
+
   function kindergartenRow(state, weekStart, kind) {
     const rules = Model.dutyRulesOf(state);
     const base = kind === "morning" ? rules.morningNames : rules.afternoonNames;
     const rotate = kind === "morning" ? rules.morningRotate : rules.afternoonRotate;
     if (!rotate) return base;
+    if (kind === "afternoon") {
+      const list = afternoonCycleList(base);
+      if (!list.length) return base;
+      const offset = weekDistance(afternoonAnchor(state, weekStart), weekStart);
+      const row = {};
+      for (let day = 1; day <= 5; day += 1) {
+        const index = ((offset * 5 + (day - 1)) % list.length + list.length) % list.length;
+        row[day] = list[index];
+      }
+      return row;
+    }
     const steps = Math.max(0, weekDistance("2026-12-21", weekStart));
     let row = {
       1: base[1],
