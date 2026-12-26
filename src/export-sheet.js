@@ -26,14 +26,17 @@
 
   function cellMark(state, week, weekday, placeId) {
     const Model = root.NobetModel;
+    const assignment = assignmentOf(week, weekday, placeId);
+    const sampleRed = Boolean(assignment && assignment.red);
     if (Model.isCiftExemptPlaceId && Model.isCiftExemptPlaceId(state, placeId)) {
-      return { text: "", cift: false, tab: false };
+      return { text: "", cift: sampleRed, tab: false, sampleRed: sampleRed };
     }
     const cift = week && week.ciftPlaces && week.ciftPlaces[weekday + ":" + placeId];
     return {
       text: "",
-      cift: Boolean(cift),
+      cift: Boolean(cift) || sampleRed,
       tab: cift === "tab",
+      sampleRed: sampleRed,
     };
   }
 
@@ -179,7 +182,7 @@
         const cells = [xlsxCell("A" + rowNumber, place.name, placeStyle)];
         days.forEach(function (day, index) {
           const mark = cellMark(state, week, day.id, place.id);
-          const cellStyle = mark.tab ? style.tab : mark.cift ? style.cift : section === "cikis" ? style.cikisName : style.name;
+          const cellStyle = mark.tab ? style.tab : mark.cift && section !== "cikis" ? style.cift : section === "cikis" ? style.cikisName : style.name;
           cells.push(xlsxCell(colName(index + 1) + rowNumber, cellText(state, week, day.id, place.id), cellStyle));
         });
         addRow(22, cells);
@@ -381,9 +384,9 @@
         cellX += colW[0];
         days.forEach(function (day, index) {
           const mark = cellMark(state, week, day.id, place.id);
-          const fill = mark.tab ? "#f4c7c3" : mark.cift ? "#c6efce" : section === "cikis" ? "#fff8dc" : "#ffffff";
+          const fill = mark.tab ? "#f4c7c3" : mark.cift && section !== "cikis" ? "#c6efce" : section === "cikis" ? "#fff8dc" : "#ffffff";
           const named = Boolean(cellText(state, week, day.id, place.id));
-          const color = mark.tab ? "#7a1212" : mark.cift && named ? "#ff0000" : "#222222";
+          const color = mark.tab ? "#7a1212" : (mark.cift || mark.sampleRed) && named ? "#ff0000" : "#222222";
           drawCell(cellX, y, colW[index + 1], rowH, fill, cellText(state, week, day.id, place.id), color, 15);
           cellX += colW[index + 1];
         });

@@ -51,7 +51,7 @@ describe("nöbet çizelgesi üretici", () => {
     assert.equal(Model.sheetWeekLabel(state.currentWeekStart), "21 - 25 ARALIK 2026");
     const week = state.weeks["2026-12-21"];
     assert.equal(week.assignments.length, 50);
-    assert.equal(Object.keys(week.ciftPlaces).length, 6);
+    assert.equal(Object.keys(week.ciftPlaces).length, 3);
     const names = state.teachers.map((t) => t.name);
     assert.ok(names.includes("NURULLAH ATEŞ"));
     assert.ok(names.includes("TUĞBA SAY"));
@@ -365,32 +365,28 @@ describe("nöbet çizelgesi üretici", () => {
     const report = Scheduler.doubleDutyReport(state, "2026-12-21");
     assert.equal(report.records.length, 3);
     assert.equal(report.records.filter((record) => record.teacherId === habibe.id).length, 1);
-    assert.equal(report.records.find((record) => record.teacherId === habibe.id).placeName, "BAHÇE ÜST / ÇIKIŞ · BAHÇE KAPI");
+    assert.equal(report.records.find((record) => record.teacherId === habibe.id).placeName, "BAHÇE ÜST");
     assert.equal(report.records.find((record) => record.teacherId === habibe.id).number, 1);
-    assert.equal(Scheduler.ciftNumberAt(state, "2026-12-21", 2, "yer_cikis_bahce_kapi", habibe.id), 1);
+    assert.equal(Scheduler.ciftNumberAt(state, "2026-12-21", 2, "yer_bahce_ust", habibe.id), 1);
+    assert.equal(Scheduler.isCiftCell(state.weeks["2026-12-21"], 2, "yer_cikis_bahce_kapi", state), false);
+    assert.equal(Scheduler.toggleCiftCell(state.weeks["2026-12-21"], 2, "yer_cikis_kat_2", state), false);
     assert.equal(report.visible.some((row) => row.teacher.name === "FATMA KOÇ"), false);
     assert.equal(report.visible.some((row) => row.teacher.name === "ESMANUR ÇALIŞKAN"), false);
   });
 
   it("yeni haftada çift nöbet günü sabit kalır ve yer bir adım döner", () => {
     const state = Model.sampleState();
-    const samplePlaces = Scheduler.copyCiftPlaces(state.weeks["2026-12-21"].ciftPlaces);
+    const samplePlaces = Scheduler.mainCiftPlaces(state, state.weeks["2026-12-21"].ciftPlaces);
     assert.deepEqual(Object.keys(samplePlaces).sort(), [
       "2:yer_bahce_ust",
-      "2:yer_cikis_bahce_kapi",
-      "4:yer_cikis_kat_2",
       "4:yer_kat_zemin",
       "5:yer_bahce_kapi",
-      "5:yer_cikis_bahce_kapi",
     ]);
     const rotated = Scheduler.rotateCiftPlaces(state, samplePlaces);
     assert.deepEqual(Object.keys(rotated).sort(), [
-      "2:yer_cikis_kat_2",
       "2:yer_kat_zemin",
-      "4:yer_cikis_bahce_kapi",
       "4:yer_kat_1",
       "5:yer_bahce_ust",
-      "5:yer_cikis_kat_2",
     ]);
     const generated = Scheduler.generateWeek(state, "2026-12-28");
     assert.deepEqual(Object.keys(generated.ciftPlaces).sort(), Object.keys(rotated).sort());
@@ -411,7 +407,14 @@ describe("nöbet çizelgesi üretici", () => {
       assert.equal(assignment, undefined);
       assert.equal(Scheduler.isCiftCell(state.weeks["2026-12-28"], weekday, placeId, state), true);
     });
-    assert.equal(state.weeks["2026-12-28"].assignments.length, 44);
+    assert.equal(state.weeks["2026-12-28"].assignments.length, 47);
+    ["yer_cikis_bahce_kapi", "yer_cikis_kat_2"].forEach((placeId) => {
+      [1, 2, 3, 4, 5].forEach((weekday) => {
+        const assignment = state.weeks["2026-12-28"].assignments.find((item) => item.weekday === weekday && item.placeId === placeId);
+        assert.ok(assignment && assignment.teacherId);
+        assert.equal(Scheduler.isCiftCell(state.weeks["2026-12-28"], weekday, placeId, state), false);
+      });
+    });
     assert.equal(state.weeks["2026-12-21"].assignments.length, 50);
     assert.deepEqual(Object.keys(state.weeks["2026-12-21"].ciftPlaces).sort(), Object.keys(samplePlaces).sort());
     const later = Scheduler.generateWeek(state, "2027-01-04");

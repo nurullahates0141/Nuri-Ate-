@@ -130,6 +130,7 @@
     } else if (currentStored && currentStored.ciftPlaces && Object.keys(currentStored.ciftPlaces).length) {
       ciftCells = copyCiftPlaces(currentStored.ciftPlaces);
     }
+    ciftCells = mainCiftPlaces(state, ciftCells);
     if (reference) {
       const days = mainDutyWeekdayMap(reference);
       Object.keys(days).forEach(function (teacherId) {
@@ -529,7 +530,6 @@
         return cell[key(weekday, placeId)] || "";
       },
       getCikisTeacher: function (weekday, placeId) {
-        if (isPlannedCift(weekday, placeId)) return "__cift__";
         return cell[key(weekday, placeId)] || "";
       },
       setCikisTeacher: function (weekday, place, teacher) {
@@ -554,7 +554,7 @@
       return pa - pb;
     });
 
-    return { assignments: assignments, warnings: warnings, weekCount: weekCount, ciftPlaces: copyCiftPlaces(ciftCells) };
+    return { assignments: assignments, warnings: warnings, weekCount: weekCount, ciftPlaces: mainCiftPlaces(state, ciftCells) };
   }
 
   function mainPlacesInOrder(state) {
@@ -672,7 +672,6 @@
     week.assignments = (week.assignments || []).filter(function (a) {
       if (!cikisIds[a.placeId]) return true;
       if (weekday && a.weekday !== Number(weekday)) return true;
-      if (week.ciftPlaces && week.ciftPlaces[a.weekday + ":" + a.placeId]) return true;
       return false;
     });
     const mainByDayPlace = {};
@@ -690,14 +689,10 @@
         return mainByDayPlace[day + ":" + placeId] || "";
       },
       getCikisTeacher: function (day, placeId) {
-        const current = cikisByDayPlace[day + ":" + placeId] || "";
-        if (current) return current;
-        if (week.ciftPlaces && week.ciftPlaces[day + ":" + placeId]) return "__cift__";
-        return "";
+        return cikisByDayPlace[day + ":" + placeId] || "";
       },
       setCikisTeacher: function (day, place, teacher) {
         if (weekday && day !== Number(weekday)) return;
-        if (week.ciftPlaces && week.ciftPlaces[day + ":" + place.id]) return;
         week.assignments.push({ weekday: day, placeId: place.id, teacherId: teacher.id, red: false });
         cikisByDayPlace[day + ":" + place.id] = teacher.id;
       },
@@ -723,6 +718,17 @@
     return next;
   }
 
+  function mainCiftPlaces(state, ciftPlaces) {
+    const next = {};
+    Object.keys(ciftPlaces || {}).forEach(function (key) {
+      if (!ciftPlaces[key]) return;
+      const placeId = String(key).split(":")[1] || "";
+      if (Model.isCiftExemptPlaceId(state, placeId)) return;
+      next[key] = ciftPlaces[key] === "tab" ? "tab" : true;
+    });
+    return next;
+  }
+
   function weekDistance(from, to) {
     const start = Model.parseIsoDate(from);
     const end = Model.parseIsoDate(to);
@@ -740,7 +746,6 @@
     const dutyPlaces = places.filter(function (place) {
       return place.section !== "cikis" && place.role !== "idareci" && place.role !== "anasinifi_sabah" && place.role !== "anasinifi_oglen";
     });
-    const exitPlaces = places.filter(function (place) { return place.section === "cikis"; });
     const next = {};
     Object.keys(ciftPlaces || {}).forEach(function (key) {
       if (!ciftPlaces[key]) return;
@@ -749,8 +754,9 @@
       const weekday = String(key).slice(0, split);
       const placeId = String(key).slice(split + 1);
       const place = places.find(function (item) { return item.id === placeId; });
-      if (!weekday || !place) return;
-      const rotated = place.section === "cikis" ? nextPlaceIn(exitPlaces, placeId) : nextPlaceIn(dutyPlaces, placeId);
+      if (!weekday || !place || place.section === "cikis") return;
+      if (place.role === "idareci" || place.role === "anasinifi_sabah" || place.role === "anasinifi_oglen") return;
+      const rotated = nextPlaceIn(dutyPlaces, placeId);
       next[weekday + ":" + rotated] = true;
     });
     return next;
@@ -987,6 +993,7 @@
     eligibleForPlace: eligibleForPlace,
     refreshCikis: refreshCikis,
     copyCiftPlaces: copyCiftPlaces,
+    mainCiftPlaces: mainCiftPlaces,
     rotateCiftPlaces: rotateCiftPlaces,
     clearCiftAssignments: clearCiftAssignments,
     placeDistance: placeDistance,

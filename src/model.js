@@ -302,7 +302,9 @@
         if (isCiftExemptPlaceId(state, placeId)) delete week.ciftPlaces[cellKey];
       });
       week.assignments.forEach(function (a) {
-        if (isCiftExemptPlaceId(state, a.placeId)) a.red = false;
+        const place = placeById(state, a.placeId);
+        const cikis = a.placeId === "yer_cikis_bahce_kapi" || a.placeId === "yer_cikis_kat_2" || (place && place.section === "cikis");
+        if (isCiftExemptPlaceId(state, a.placeId) && !cikis) a.red = false;
       });
       week.keepSampleExits = Boolean(week.keepSampleExits) || (
         key === "2026-12-21" && week.generatedAt === "2026-12-21T08:00:00.000Z"
@@ -346,12 +348,15 @@
       place.id === "yer_ana_oglen" ||
       place.role === "idareci" ||
       place.role === "anasinifi_sabah" ||
-      place.role === "anasinifi_oglen"
+      place.role === "anasinifi_oglen" ||
+      place.role === "cikis" ||
+      place.section === "cikis"
     );
   }
 
   function isCiftExemptPlaceId(state, placeId) {
     if (placeId === "yer_idareci" || placeId === "yer_ana_sabah" || placeId === "yer_ana_oglen") return true;
+    if (placeId === "yer_cikis_bahce_kapi" || placeId === "yer_cikis_kat_2") return true;
     return isCiftExemptPlace(state ? placeById(state, placeId) : null);
   }
 
@@ -475,7 +480,9 @@
 
     const ciftPlaces = {};
     assignments.forEach(function (a) {
-      if (a.red) ciftPlaces[a.weekday + ":" + a.placeId] = true;
+      if (a.red && a.placeId !== "yer_cikis_bahce_kapi" && a.placeId !== "yer_cikis_kat_2") {
+        ciftPlaces[a.weekday + ":" + a.placeId] = true;
+      }
     });
     state.weeks["2026-12-21"] = {
       weekStart: "2026-12-21",

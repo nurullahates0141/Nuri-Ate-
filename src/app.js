@@ -196,7 +196,7 @@
     const teacher = Model.teacherById(state, selected);
     const cift = Scheduler.isCiftCell(week, day.id, place.id, state);
     const fromTab = cift && week.ciftPlaces && week.ciftPlaces[day.id + ":" + place.id] === "tab";
-    const red = Boolean(cift && teacher);
+    const red = Boolean((cift && teacher) || (assignment && assignment.red && teacher));
     return (
       '<td class="name-cell' +
       (cift && !fromTab ? " is-cift" : "") +
@@ -730,7 +730,7 @@
     const result = Scheduler.generateWeek(state, state.currentWeekStart);
     week.assignments = result.assignments;
     week.warnings = result.warnings || [];
-    week.ciftPlaces = Scheduler.copyCiftPlaces(result.ciftPlaces || week.ciftPlaces || {});
+    week.ciftPlaces = Scheduler.mainCiftPlaces(state, result.ciftPlaces || week.ciftPlaces || {});
     Scheduler.clearCiftAssignments(week);
     week.keepSampleExits = false;
     Scheduler.refreshCikis(state, state.currentWeekStart);
