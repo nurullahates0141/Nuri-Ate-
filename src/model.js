@@ -278,6 +278,7 @@
     }
     state.placePins = state.placePins && typeof state.placePins === "object" ? state.placePins : {};
     state.dayPins = state.dayPins && typeof state.dayPins === "object" ? state.dayPins : {};
+    state.sampleDayPinsApplied = Boolean(state.sampleDayPinsApplied);
     state.weeks = state.weeks && typeof state.weeks === "object" ? state.weeks : {};
     Object.keys(state.weeks).forEach(function (key) {
       const week = state.weeks[key] || {};
@@ -323,6 +324,13 @@
       state.currentWeekStart = isoDate(mondayOf(new Date()));
     }
     dedupeTeachers(state);
+    if (!state.sampleDayPinsApplied && state.weeks["2026-12-21"]) {
+      const pins = sampleOrdinaryDayPins(state);
+      Object.keys(pins).forEach(function (teacherId) {
+        if (!state.dayPins[teacherId]) state.dayPins[teacherId] = pins[teacherId];
+      });
+      state.sampleDayPinsApplied = true;
+    }
     return state;
   }
 
@@ -492,7 +500,23 @@
       ciftPlaces: ciftPlaces,
       keepSampleExits: true,
     };
+    state.dayPins = sampleOrdinaryDayPins(state);
+    state.sampleDayPinsApplied = true;
     return state;
+  }
+
+  function sampleOrdinaryDayPins(state) {
+    const week = state && state.weeks && state.weeks["2026-12-21"];
+    const pins = {};
+    if (!week) return pins;
+    (week.assignments || []).forEach(function (assignment) {
+      if (!assignment || assignment.red || !assignment.teacherId) return;
+      const place = placeById(state, assignment.placeId);
+      if (!place || place.section === "cikis") return;
+      if (place.role === "idareci" || place.role === "anasinifi_sabah" || place.role === "anasinifi_oglen") return;
+      if (!pins[assignment.teacherId]) pins[assignment.teacherId] = Number(assignment.weekday);
+    });
+    return pins;
   }
 
   function publicSyncPayload(state) {
@@ -529,6 +553,7 @@
     poolTeachers: poolTeachers,
     placesBySection: placesBySection,
     sampleState: sampleState,
+    sampleOrdinaryDayPins: sampleOrdinaryDayPins,
     publicSyncPayload: publicSyncPayload,
     defaultPlaces: defaultPlaces,
     inferOrtaokul: inferOrtaokul,

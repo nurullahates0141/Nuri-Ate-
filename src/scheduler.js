@@ -137,6 +137,10 @@
         fixedDays[teacherId] = days[teacherId];
       });
     }
+    Object.keys(state.dayPins || {}).forEach(function (teacherId) {
+      const pinnedDay = Number(state.dayPins[teacherId] || 0);
+      if (pinnedDay) fixedDays[teacherId] = pinnedDay;
+    });
 
     function key(weekday, placeId) {
       return weekday + ":" + placeId;
@@ -396,6 +400,7 @@
     teachers.forEach(function (teacher) {
       const dayPin = Number(state.dayPins[teacher.id] || 0);
       if (!dayPin) return;
+      if (reference && Object.keys(fixedDays).length) return;
       if (assignedOnDay(teacher.id, dayPin)) return;
       const placePin = state.placePins[teacher.id];
       let place = null;

@@ -45,6 +45,52 @@ describe("nöbet çizelgesi üretici", () => {
     assert.ok(duties.some((d) => d.weekday === 3 && d.placeId === "yer_kat_1"));
   });
 
+  it("örnek listedeki olağan günleri sabitler ve kırmızı yazımı saymaz", () => {
+    const state = Model.normalizeState(Model.sampleState());
+    const expected = {
+      "ÖMER TAN": 1,
+      "SEMİH TEMEL": 1,
+      "ELİF HOROZ": 1,
+      "ŞEYDA A. HAVA": 1,
+      "TARIK B. ÇALIKOĞLU": 1,
+      "SİBEL YILDIZ": 2,
+      "YAKUP CİĞERLİ": 2,
+      "KÜBRA S. GÜLEŞ": 2,
+      "TUĞBA SAY": 2,
+      "BÜŞRA ÇELTİK": 3,
+      "TOLGA UÇAR": 3,
+      "ÖZGÜ GÜNGÖR": 3,
+      "KÜBRA ÇETİN": 3,
+      "DERYA EREKLİ": 3,
+      "MELİKE AKYILDIZ": 4,
+      "M. GAMZE SÜRÜCÜ": 4,
+      "EDA TÜRK": 4,
+      "TUĞBA GÜNEŞ": 4,
+      "İREM ATABEK": 5,
+      "HABİBE BAKAN": 5,
+      "FATMA A. YAYLA": 5,
+      "BAHRİYE YAŞAR": 5,
+    };
+    Object.keys(expected).forEach((name) => {
+      const teacher = state.teachers.find((item) => item.name === name);
+      assert.equal(Number(state.dayPins[teacher.id]), expected[name]);
+      assert.equal(state.placePins[teacher.id], undefined);
+    });
+    assert.equal(Object.keys(state.dayPins).length, 22);
+    const sample = state.weeks["2026-12-21"];
+    const generated = Scheduler.generateWeek(state, "2026-12-28");
+    const mainPlaces = ["yer_bahce_kapi", "yer_bahce_ust", "yer_kat_zemin", "yer_kat_1", "yer_kat_2"];
+    Object.keys(expected).forEach((name) => {
+      const teacher = state.teachers.find((item) => item.name === name);
+      const duty = generated.assignments.find((item) => item.teacherId === teacher.id && mainPlaces.includes(item.placeId));
+      assert.ok(duty);
+      assert.equal(duty.weekday, expected[name]);
+    });
+    assert.equal(sample.assignments.length, 50);
+    const habibeSample = sample.assignments.find((item) => item.weekday === 5 && item.placeId === "yer_kat_zemin");
+    assert.equal(state.teachers.find((item) => item.id === habibeSample.teacherId).name, "HABİBE BAKAN");
+  });
+
   it("örnek hafta ızgarasını ve çift nöbet hücrelerini yükler", () => {
     const state = Model.sampleState();
     assert.equal(state.currentWeekStart, "2026-12-21");
