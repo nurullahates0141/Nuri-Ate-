@@ -332,7 +332,7 @@
         const cikis = a.placeId === "yer_cikis_bahce_kapi" || a.placeId === "yer_cikis_kat_2" || (place && place.section === "cikis");
         if (isCiftExemptPlaceId(state, a.placeId) && !cikis) a.red = false;
       });
-      week.keepSampleExits = false;
+      week.keepSampleExits = key === "2026-12-21" && week.generatedAt === "2026-12-21T08:00:00.000Z";
       state.weeks[key] = week;
     });
     state.principalName = String(state.principalName || "Oktay ŞİRİN");
@@ -347,11 +347,16 @@
       state.currentWeekStart = isoDate(mondayOf(new Date()));
     }
     dedupeTeachers(state);
-    if (state.weeks["2026-12-21"] && !state.baseWeekRulesApplied) {
+    if (state.weeks["2026-12-21"] && (!state.baseWeekRulesApplied || !state.baseWeekUserListApplied)) {
       const fresh = sampleState();
       state.weeks["2026-12-21"] = fresh.weeks["2026-12-21"];
       state.dayPins = Object.assign({}, fresh.dayPins, state.dayPins || {});
       state.baseWeekRulesApplied = true;
+      state.baseWeekUserListApplied = true;
+    }
+    if (!state.placePinsUserOwned) {
+      state.placePins = {};
+      state.placePinsUserOwned = true;
     }
     if (!state.sampleDayPinsApplied && state.weeks["2026-12-21"]) {
       const pins = sampleOrdinaryDayPins(state);
@@ -513,8 +518,8 @@
       .concat(cell("yer_kat_zemin", ["ELİF HOROZ", "YAKUP CİĞERLİ", "ÖZGÜ GÜNGÖR", "", "HABİBE BAKAN"]))
       .concat(cell("yer_kat_1", ["ŞEYDA A. HAVA", "KÜBRA S. GÜLEŞ", "KÜBRA ÇETİN", "EDA TÜRK", "FATMA A. YAYLA"]))
       .concat(cell("yer_kat_2", ["TARIK B. ÇALIKOĞLU", "TUĞBA SAY", "DERYA EREKLİ", "TUĞBA GÜNEŞ", "BAHRİYE YAŞAR"]))
-      .concat(cell("yer_cikis_bahce_kapi", ["SEMİH TEMEL", "", "TOLGA UÇAR", "", "HABİBE BAKAN"]))
-      .concat(cell("yer_cikis_kat_2", ["TARIK B. ÇALIKOĞLU", "TUĞBA SAY", "KÜBRA ÇETİN", "TUĞBA GÜNEŞ", "FATMA A. YAYLA"]));
+      .concat(cell("yer_cikis_bahce_kapi", ["SEMİH TEMEL", "", "TOLGA UÇAR", "TUĞBA GÜNEŞ", ""]))
+      .concat(cell("yer_cikis_kat_2", ["ELİF HOROZ", "TUĞBA SAY", "KÜBRA ÇETİN", "", "FATMA A. YAYLA"]));
 
     const ciftPlaces = {
       "2:yer_bahce_ust": true,
@@ -527,11 +532,14 @@
       assignments: assignments,
       warnings: [],
       ciftPlaces: ciftPlaces,
-      keepSampleExits: false,
+      keepSampleExits: true,
     };
+    state.placePins = {};
     state.dayPins = sampleOrdinaryDayPins(state);
     state.sampleDayPinsApplied = true;
     state.baseWeekRulesApplied = true;
+    state.baseWeekUserListApplied = true;
+    state.placePinsUserOwned = true;
     return state;
   }
 

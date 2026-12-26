@@ -1184,6 +1184,7 @@
         const teacherId = placeSelect.dataset.placePin;
         if (placeSelect.value) state.placePins[teacherId] = placeSelect.value;
         else delete state.placePins[teacherId];
+        state.placePinsUserOwned = true;
         persist();
       }
       if (daySelect) {
@@ -1223,6 +1224,7 @@
       if (placeId) {
         if (event.target.value) state.placePins[placeId] = event.target.value;
         else delete state.placePins[placeId];
+        state.placePinsUserOwned = true;
       }
       if (dayId) {
         if (event.target.value) state.dayPins[dayId] = Number(event.target.value);
@@ -1284,7 +1286,6 @@
 
   async function repairSavedWeeks() {
     const stay = state.currentWeekStart;
-    if (state.weeks["2026-12-21"]) Scheduler.refreshCikis(state, "2026-12-21");
     const starts = createdWeekStarts().filter((weekStart) => weekStart !== "2026-12-21");
     for (let i = 0; i < starts.length; i += 1) {
       const weekStart = starts[i];

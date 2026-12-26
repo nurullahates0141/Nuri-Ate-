@@ -770,6 +770,7 @@
   function refreshCikis(state, weekStart, weekday) {
     const week = (state.weeks || {})[weekStart];
     if (!week) return week;
+    if (week.keepSampleExits) return week;
     const cikisIds = {};
     (state.places || []).forEach(function (place) {
       if (place.section === "cikis") cikisIds[place.id] = true;
