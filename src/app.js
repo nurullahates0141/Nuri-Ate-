@@ -8,6 +8,7 @@
   let state = Model.emptyState();
   let config = Model.emptyConfig();
   let saveTimer = null;
+  let openProgramTeacherId = "";
 
   const $ = (id) => document.getElementById(id);
 
@@ -805,6 +806,7 @@
     renderPins();
     renderDouble();
     renderLessonSchedules();
+    renderProgramDetail();
     renderSettings();
   }
 
@@ -838,7 +840,7 @@
       }).join("");
       return (
         '<tr data-teacher-id="' + teacher.id + '">' +
-        "<td>" + escapeHtml(teacher.name) + "</td>" +
+        '<td><button type="button" class="program-open" data-program-open="' + teacher.id + '" data-testid="program-open-' + teacher.id + '">' + escapeHtml(teacher.name) + "</button></td>" +
         '<td><input class="program-file" type="file" accept=".pdf,application/pdf" data-program-file="' + teacher.id + '" data-testid="program-file-' + teacher.id + '" />' +
         '<div class="program-read">' + escapeHtml(record.fileName || "PDF seçilmedi") + "</div></td>" +
         '<td class="program-read" data-testid="program-read-' + teacher.id + '">' + escapeHtml(scheduleSummary(record.fileName ? record : null)) + "</td>" +
@@ -868,6 +870,100 @@
     };
     current.suitableDays = readProgramDays(teacherId);
     current.saved = true;
+    state.lessonSchedules[teacherId] = current;
+  }
+
+  const PROGRAM_TIMES = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00"];
+
+  function programTimes(record) {
+    const times = PROGRAM_TIMES.slice();
+    (record && record.slots || []).forEach((slot) => {
+      if (slot.time && times.indexOf(slot.time) < 0) times.push(slot.time);
+    });
+    return times.sort();
+  }
+
+  function programCellText(record, weekday, time) {
+    const slot = ((record && record.slots) || []).find((item) => Number(item.weekday) === weekday && item.time === time);
+    return slot ? slot.text || "" : "";
+  }
+
+  function renderProgramDetail(force) {
+    const box = $("programDetail");
+    if (!box) return;
+    if (!openProgramTeacherId) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    if (!force && box.contains(document.activeElement) && document.activeElement !== document.body) return;
+    const teacher = Model.teacherById(state, openProgramTeacherId);
+    if (!teacher) {
+      openProgramTeacherId = "";
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    const record = (state.lessonSchedules || {})[teacher.id] || {};
+    const times = programTimes(record);
+    const head = "<tr><th>Gün</th>" + times.map((time, index) => "<th>" + (index + 1) + "<br>" + escapeHtml(time) + "</th>").join("") + "</tr>";
+    const body = Model.WEEKDAYS.map((day) => {
+      const cells = times.map((time) => {
+        const value = programCellText(record, day.id, time);
+        return '<td><input data-program-cell="' + teacher.id + '" data-weekday="' + day.id + '" data-time="' + time + '" data-testid="program-cell-' + teacher.id + "-" + day.id + "-" + time.replace(":", "") + '" value="' + escapeHtml(value) + '" /></td>';
+      }).join("");
+      return "<tr><th>" + escapeHtml(day.name) + "</th>" + cells + "</tr>";
+    }).join("");
+    box.classList.remove("hidden");
+    box.innerHTML =
+      "<h2>" + escapeHtml(teacher.name) + " ders programı</h2>" +
+      '<p class="muted">Sınıf ve dersi değiştirip kaydedin. Boş hücre o saatte ders olmadığını gösterir. Uygun günler ders olan günlerden gelir; üstteki işaretleri ayrıca değiştirebilirsiniz.</p>' +
+      '<div class="table-wrap"><table class="program-grid" data-testid="program-grid">' + head + body + "</table></div>" +
+      '<div class="program-detail-actions">' +
+      '<button type="button" class="btn" id="btnProgramClassesSave" data-testid="btn-program-classes-save">Sınıfları kaydet</button>' +
+      '<button type="button" class="btn ghost" id="btnProgramDetailClose" data-testid="btn-program-detail-close">Kapat</button>' +
+      "</div>";
+  }
+
+  function sameDayList(left, right) {
+    const a = (left || []).slice().map(Number).sort((x, y) => x - y);
+    const b = (right || []).slice().map(Number).sort((x, y) => x - y);
+    return a.join(",") === b.join(",");
+  }
+
+  function saveProgramClasses(teacherId) {
+    const box = $("programDetail");
+    if (!box || !teacherId) return;
+    state.lessonSchedules = state.lessonSchedules || {};
+    const current = state.lessonSchedules[teacherId] || {
+      fileName: "",
+      slots: [],
+      suggestedDays: [],
+      suitableDays: [],
+      daysRead: false,
+      hoursRead: false,
+      saved: false,
+    };
+    const previousSuggested = (current.suggestedDays || []).slice();
+    const slots = [];
+    box.querySelectorAll('[data-program-cell="' + teacherId + '"]').forEach((field) => {
+      const text = field.value.trim();
+      if (!text) return;
+      slots.push({
+        weekday: Number(field.getAttribute("data-weekday")),
+        time: field.getAttribute("data-time"),
+        text: text,
+      });
+    });
+    const suggested = Schedule.daysFromSlots(slots);
+    const followProgram = !current.saved || sameDayList(current.suitableDays, previousSuggested);
+    current.slots = slots;
+    current.suggestedDays = suggested;
+    current.daysRead = suggested.length > 0;
+    current.hoursRead = slots.length > 0;
+    if (followProgram) current.suitableDays = suggested.slice();
+    current.saved = true;
+    if (!current.fileName) current.fileName = "Elle düzenlendi";
     state.lessonSchedules[teacherId] = current;
   }
 
@@ -1030,6 +1126,9 @@
       document.querySelectorAll("[data-program-save]").forEach((button) => {
         saveProgramDays(button.getAttribute("data-program-save"));
       });
+    }
+    if (openProgramTeacherId && $("programDetail") && !$("programDetail").classList.contains("hidden")) {
+      saveProgramClasses(openProgramTeacherId);
     }
     config.lastSyncStatus = config.workerUrl
       ? "Ayarlar kaydedildi. Senkron isteğe bağlıdır."
@@ -1448,6 +1547,14 @@
         if (teacherId && event.target.files && event.target.files[0]) uploadTeacherProgram(teacherId, event.target.files[0]);
       });
       $("scheduleProgramTable").addEventListener("click", (event) => {
+        const openId = event.target.getAttribute("data-program-open");
+        if (openId) {
+          openProgramTeacherId = openId;
+          renderProgramDetail(true);
+          const detail = $("programDetail");
+          if (detail) detail.scrollIntoView({ block: "start" });
+          return;
+        }
         const teacherId = event.target.getAttribute("data-program-save");
         if (!teacherId) return;
         saveProgramDays(teacherId);
@@ -1455,6 +1562,22 @@
         renderLessonSchedules(true);
         renderDouble();
         toast("Uygun günler kaydedildi.");
+      });
+    }
+    if ($("programDetail")) {
+      $("programDetail").addEventListener("click", (event) => {
+        if (event.target.id === "btnProgramDetailClose") {
+          openProgramTeacherId = "";
+          renderProgramDetail(true);
+          return;
+        }
+        if (event.target.id !== "btnProgramClassesSave") return;
+        saveProgramClasses(openProgramTeacherId);
+        persist();
+        renderLessonSchedules(true);
+        renderProgramDetail(true);
+        renderDouble();
+        toast("Sınıflar kaydedildi.");
       });
     }
 

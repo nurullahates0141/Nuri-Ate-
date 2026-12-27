@@ -191,13 +191,42 @@
         text: String(lesson.text || "").trim(),
       });
     });
-    const parsed = scheduleFromSlots(slots.filter(function (slot) { return slot.time; }), Object.keys(occupied).map(Number));
+    const parsed = scheduleFromSlots(combineLessonSlots(slots.filter(function (slot) { return slot.time; })), Object.keys(occupied).map(Number));
     if (!parsed.slots.length && parsed.suggestedDays.length) {
       parsed.hoursRead = timeItems.length > 0;
     }
     parsed.teacherName = teacherName;
     parsed.grid = true;
     return parsed;
+  }
+
+  function combineLessonSlots(slots) {
+    const groups = {};
+    const order = [];
+    (slots || []).forEach(function (slot) {
+      const key = slot.weekday + "|" + slot.time;
+      if (!groups[key]) {
+        groups[key] = { weekday: slot.weekday, time: slot.time, parts: [] };
+        order.push(key);
+      }
+      const text = String(slot.text || "").trim();
+      if (text && groups[key].parts.indexOf(text) < 0) groups[key].parts.push(text);
+    });
+    return order.map(function (key) {
+      const group = groups[key];
+      const parts = group.parts.slice().sort(function (a, b) {
+        const aClass = /^\d{1,2}\s*[A-Za-zÇĞİÖŞÜçğıöşü]$/.test(a) ? 0 : 1;
+        const bClass = /^\d{1,2}\s*[A-Za-zÇĞİÖŞÜçğıöşü]$/.test(b) ? 0 : 1;
+        return aClass - bClass;
+      });
+      return { weekday: group.weekday, time: group.time, text: parts.join(" ") };
+    });
+  }
+
+  function daysFromSlots(slots) {
+    return uniqueDays((slots || []).filter(function (slot) {
+      return String(slot && slot.text || "").trim();
+    }).map(function (slot) { return slot.weekday; }));
   }
 
   function parseLayout(items) {
@@ -257,6 +286,8 @@
     parseLessonPdf: parseLessonPdf,
     parseLessonText: parseLessonText,
     parseLayout: parseLayout,
+    combineLessonSlots: combineLessonSlots,
+    daysFromSlots: daysFromSlots,
     matchTeacherName: matchTeacherName,
     foldName: foldName,
     pdfHasReadableText: pdfHasReadableText,

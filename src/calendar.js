@@ -482,32 +482,75 @@
     return out;
   }
 
+  function pdfStreamStart(body) {
+    const marker = body.indexOf("stream");
+    if (marker < 0) return -1;
+    let start = marker + 6;
+    if (body[start] === "\r") start += 1;
+    if (body[start] === "\n") start += 1;
+    return start;
+  }
+
+  function pdfDeclaredLength(body, objects) {
+    const direct = body.match(/\/Length\s+(\d+)(?!\s+0\s+R)/);
+    if (direct) return Number(direct[1]);
+    const indirect = body.match(/\/Length\s+(\d+)\s+0\s+R/);
+    if (!indirect || !objects) return 0;
+    const target = objects[Number(indirect[1])];
+    if (!target) return 0;
+    const value = String(target.body || "").match(/(\d+)/);
+    return value ? Number(value[1]) : 0;
+  }
+
   function parsePdfObjects(bytes) {
     const text = latin1(bytes);
     const objects = {};
     const re = /(\d+)\s+0\s+obj/g;
     let match;
+    const starts = [];
     while ((match = re.exec(text))) {
-      const num = Number(match[1]);
-      const start = match.index + match[0].length;
-      const end = text.indexOf("endobj", start);
-      if (end < 0) continue;
-      objects[num] = { body: text.slice(start, end), start: start };
+      starts.push({ num: Number(match[1]), start: match.index + match[0].length, index: match.index });
     }
+    for (let i = 0; i < starts.length; i += 1) {
+      const start = starts[i].start;
+      const limit = i + 1 < starts.length ? starts[i + 1].index : text.length;
+      let body = text.slice(start, limit);
+      const streamAt = pdfStreamStart(body);
+      const length = streamAt >= 0 ? pdfDeclaredLength(body, objects) : 0;
+      if (streamAt >= 0 && length > 0 && streamAt + length <= body.length) {
+        body = body.slice(0, streamAt + length) + "\nendstream\n";
+      } else {
+        const end = body.indexOf("endobj");
+        if (end >= 0) body = body.slice(0, end);
+      }
+      objects[starts[i].num] = { body: body, start: start };
+    }
+    Object.keys(objects).forEach(function (id) {
+      const body = objects[id].body;
+      const streamAt = pdfStreamStart(body);
+      if (streamAt < 0) return;
+      const length = pdfDeclaredLength(body, objects);
+      if (length > 0 && streamAt + length <= body.length && body.indexOf("endstream") !== streamAt + length + 1) {
+        objects[id].body = body.slice(0, streamAt + length) + "\nendstream\n";
+      }
+    });
     return { text: text, objects: objects };
   }
 
   async function pdfStreamBytes(objectBody) {
-    const marker = objectBody.indexOf("stream");
-    if (marker < 0) return null;
-    let start = marker + 6;
-    if (objectBody[start] === "\r") start += 1;
-    if (objectBody[start] === "\n") start += 1;
-    const end = objectBody.lastIndexOf("endstream");
-    if (end < 0) return null;
-    let raw = objectBody.slice(start, end);
-    if (raw.endsWith("\r\n")) raw = raw.slice(0, -2);
-    else if (raw.endsWith("\n") || raw.endsWith("\r")) raw = raw.slice(0, -1);
+    const start = pdfStreamStart(objectBody);
+    if (start < 0) return null;
+    const length = pdfDeclaredLength(objectBody, null);
+    let raw;
+    if (length > 0 && start + length <= objectBody.length) {
+      raw = objectBody.slice(start, start + length);
+    } else {
+      const end = objectBody.lastIndexOf("endstream");
+      if (end < 0) return null;
+      raw = objectBody.slice(start, end);
+      if (raw.endsWith("\r\n")) raw = raw.slice(0, -2);
+      else if (raw.endsWith("\n") || raw.endsWith("\r")) raw = raw.slice(0, -1);
+    }
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i) & 0xff;
     if (/\/Filter\s*\/FlateDecode/.test(objectBody) || /\/Filter\s*\[\s*\/FlateDecode/.test(objectBody)) {

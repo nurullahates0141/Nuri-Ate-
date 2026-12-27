@@ -6,6 +6,7 @@ const Model = require("../src/model");
 const Schedule = require("../src/schedule");
 
 const uploadedPdf = path.join(__dirname, "fixtures", "ogretmenler.pdf");
+const blackWhitePdf = path.join(__dirname, "fixtures", "ogretmen-siyah-beyaz.pdf");
 
 function textPdf(lines) {
   const content = ["BT /F1 12 Tf 40 760 Td"];
@@ -126,5 +127,26 @@ describe("ders programı", () => {
     assert.equal(Model.teacherSuitableOnDay(normalized, yakup.id, 2), true);
     assert.equal(Model.teacherSuitableOnDay(normalized, unsaved.id, 2), true);
     assert.equal(JSON.stringify(normalized.weeks), weekBefore);
+  });
+
+  it("siyah beyaz toplu PDF listedeki öğretmenlerle eşleşir", async () => {
+    const parsed = await Schedule.parseLessonPdf("ÖĞRETMEN SİYAH BEYAZ.pdf", fs.readFileSync(blackWhitePdf));
+    assert.equal(parsed.teachers.length, 18);
+    const state = Model.sampleState();
+    const matched = [];
+    const byName = {};
+    parsed.teachers.forEach((page) => {
+      const teacher = Schedule.matchTeacherName(page.teacherName, state.teachers);
+      if (!teacher) return;
+      matched.push(teacher.name);
+      byName[teacher.name] = page;
+    });
+    assert.equal(matched.length, 11);
+    assert.deepEqual(byName["FATMA A. YAYLA"].suggestedDays, [2, 3, 4, 5]);
+    assert.deepEqual(byName["TUĞBA GÜNEŞ"].suggestedDays, [2, 3, 4]);
+    assert.deepEqual(byName["FATMA KOÇ"].suggestedDays, [2, 3, 5]);
+    assert.ok(byName["FATMA A. YAYLA"].slots.some((slot) => /5A/.test(slot.text) && /TRK/.test(slot.text)));
+    const edited = byName["TUĞBA GÜNEŞ"].slots.filter((slot) => slot.weekday !== 2);
+    assert.deepEqual(Schedule.daysFromSlots(edited), [3, 4]);
   });
 });

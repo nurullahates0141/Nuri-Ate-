@@ -206,7 +206,7 @@
         </section>
 
         <section id="panel-program" class="panel" data-testid="panel-program">
-          <p class="lead">Her öğretmen için PDF ders programı yükleyin. Birden fazla öğretmenin programı aynı PDF’de ise toplu yükleme listedeki adlarla eşleştirir. Gün ve ders saatleri okunursa uygun günler önerilir. Uygun günleri işaretleyip kaydedin. Çift nöbet seçiminde yalnızca o gün uygun işaretli öğretmenler listelenir. Uygun günü henüz kaydedilmemiş öğretmenler listede kalır. Metni okunamayan tarama PDF uyarı verir ve boş program kaydetmez. Ders programı kaydı kayıtlı haftaları değiştirmez.</p>
+          <p class="lead">Toplu ders programı PDF’si listedeki öğretmen adlarıyla eşleşir. Öğretmen adına tıklayınca o öğretmenin ders programı açılır. Sınıflar istenildiği zaman düzenlenip kaydedilir. Çift nöbet uygun günleri bu programdaki ders günlerinden gelir; işareti değiştirebilirsiniz. Uygun günü henüz kaydedilmemiş öğretmenler listede kalır. Metni okunamayan tarama PDF uyarı verir ve boş program kaydetmez. Ders programı kaydı kayıtlı nöbet haftalarını değiştirmez.</p>
           <div class="program-bulk">
             <label>Toplu ders programı PDF
               <input id="programBulkFile" data-testid="program-bulk-file" type="file" accept=".pdf,application/pdf" />
@@ -227,6 +227,7 @@
               <tbody></tbody>
             </table>
           </div>
+          <div id="programDetail" class="program-detail hidden" data-testid="program-detail"></div>
         </section>
 
         <section id="panel-ayarlar" class="panel" data-testid="panel-ayarlar">
