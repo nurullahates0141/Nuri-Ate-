@@ -876,9 +876,15 @@
   const PROGRAM_TIMES = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00"];
 
   function programTimes(record) {
-    const times = PROGRAM_TIMES.slice();
+    const slotTimes = [];
     (record && record.slots || []).forEach((slot) => {
-      if (slot.time && times.indexOf(slot.time) < 0) times.push(slot.time);
+      if (slot.time && slotTimes.indexOf(slot.time) < 0) slotTimes.push(slot.time);
+    });
+    const extraHours = slotTimes.some((time) => PROGRAM_TIMES.indexOf(time) < 0);
+    if (extraHours) return slotTimes.sort();
+    const times = PROGRAM_TIMES.slice();
+    slotTimes.forEach((time) => {
+      if (times.indexOf(time) < 0) times.push(time);
     });
     return times.sort();
   }

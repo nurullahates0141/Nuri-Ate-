@@ -7,6 +7,7 @@ const Schedule = require("../src/schedule");
 
 const uploadedPdf = path.join(__dirname, "fixtures", "ogretmenler.pdf");
 const blackWhitePdf = path.join(__dirname, "fixtures", "ogretmen-siyah-beyaz.pdf");
+const elementaryPdf = path.join(__dirname, "fixtures", "dc.pdf");
 
 function textPdf(lines) {
   const content = ["BT /F1 12 Tf 40 760 Td"];
@@ -148,5 +149,42 @@ describe("ders programı", () => {
     assert.ok(byName["FATMA A. YAYLA"].slots.some((slot) => /5A/.test(slot.text) && /TRK/.test(slot.text)));
     const edited = byName["TUĞBA GÜNEŞ"].slots.filter((slot) => slot.weekday !== 2);
     assert.deepEqual(Schedule.daysFromSlots(edited), [3, 4]);
+  });
+
+  it("ilkokul sınıf çizelgesi listedeki öğretmenlerle eşleşir ve kayıtlı haftayı ezmez", async () => {
+    const parsed = await Schedule.parseLessonPdf("dc.PDF", fs.readFileSync(elementaryPdf));
+    const state = Model.sampleState();
+    const weekBefore = JSON.stringify(state.weeks);
+    const matched = [];
+    const byName = {};
+    parsed.teachers.forEach((page) => {
+      const teacher = Schedule.matchTeacherName(page.teacherName, state.teachers);
+      if (!teacher) return;
+      matched.push(teacher.name);
+      byName[teacher.name] = page;
+      state.lessonSchedules[teacher.id] = {
+        fileName: "dc.PDF",
+        slots: page.slots,
+        suggestedDays: page.suggestedDays,
+        suitableDays: page.suggestedDays.slice(),
+        daysRead: page.daysRead,
+        hoursRead: page.hoursRead,
+        saved: true,
+      };
+    });
+    assert.equal(matched.length, 13);
+    assert.deepEqual(byName["DERYA EREKLİ"].suggestedDays, [1, 2, 3, 4, 5]);
+    assert.ok(byName["DERYA EREKLİ"].slots.some((slot) => slot.weekday === 1 && slot.time === "09:00" && /1A/.test(slot.text) && /HAYAT BİLGİSİ/.test(slot.text)));
+    assert.ok(byName["EDA TÜRK"].slots.some((slot) => /1B/.test(slot.text)));
+    assert.ok(byName["ŞEYDA A. HAVA"].slots.some((slot) => /4A/.test(slot.text)));
+    assert.ok(byName["M. GAMZE SÜRÜCÜ"].slots.some((slot) => /3C/.test(slot.text)));
+    assert.equal(byName["ÖZGÜ GÜNGÖR"].slots.every((slot) => /YABANCI DİL/.test(slot.text)), true);
+    const edited = byName["EDA TÜRK"].slots.map((slot) => slot.weekday === 1 && slot.time === "09:00" ? Object.assign({}, slot, { text: "1B MATEMATİK" }) : slot);
+    assert.equal(edited.find((slot) => slot.weekday === 1 && slot.time === "09:00").text, "1B MATEMATİK");
+    const normalized = Model.normalizeState(state);
+    assert.equal(JSON.stringify(normalized.weeks), weekBefore);
+    const blackWhite = await Schedule.parseLessonPdf("ÖĞRETMEN SİYAH BEYAZ.pdf", fs.readFileSync(blackWhitePdf));
+    const blackMatched = blackWhite.teachers.filter((page) => Schedule.matchTeacherName(page.teacherName, state.teachers));
+    assert.equal(blackMatched.length, 11);
   });
 });
