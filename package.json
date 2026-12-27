@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/scheduler.test.js",
+    "test": "node --test tests/scheduler.test.js tests/schedule.test.js",
     "preview": "node scripts/preview-server.js",
     "dist:win": "electron-builder --win nsis --x64",
     "dist:win:portable": "node scripts/build-portable.js",

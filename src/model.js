@@ -302,6 +302,7 @@
       currentWeekStart: isoDate(mondayOf(new Date())),
       workCalendar: null,
       dutyRules: defaultDutyRules(),
+      lessonSchedules: {},
     };
   }
 
@@ -444,6 +445,7 @@
     state.weeks = state.weeks && typeof state.weeks === "object" ? state.weeks : {};
     state.workCalendar = normalizeWorkCalendar(state.workCalendar);
     state.dutyRules = normalizeDutyRules(state.dutyRules);
+    state.lessonSchedules = normalizeLessonSchedules(state.lessonSchedules, state.teachers);
     Object.keys(state.weeks).forEach(function (key) {
       const week = state.weeks[key] || {};
       week.weekStart = week.weekStart || key;
@@ -577,6 +579,56 @@
 
   function isHolidayWeekday(weekStart, weekday, state) {
     return isOfficialHoliday(dateForWeekday(weekStart, weekday), state);
+  }
+
+  function normalizeDayList(raw) {
+    const list = Array.isArray(raw) ? raw : [];
+    const days = [];
+    list.forEach(function (day) {
+      const value = Number(day);
+      if (value >= 1 && value <= 5 && days.indexOf(value) < 0) days.push(value);
+    });
+    return days.sort(function (a, b) { return a - b; });
+  }
+
+  function normalizeLessonSchedules(raw, teachers) {
+    const source = raw && typeof raw === "object" ? raw : {};
+    const ids = {};
+    (teachers || []).forEach(function (teacher) { ids[teacher.id] = true; });
+    const schedules = {};
+    Object.keys(source).forEach(function (teacherId) {
+      if (!ids[teacherId]) return;
+      const item = source[teacherId];
+      if (!item || typeof item !== "object") return;
+      const slots = Array.isArray(item.slots)
+        ? item.slots.map(function (slot) {
+            const weekday = Number(slot && slot.weekday);
+            if (weekday < 1 || weekday > 5) return null;
+            return {
+              weekday: weekday,
+              time: String((slot && slot.time) || "").trim(),
+              text: String((slot && slot.text) || "").trim(),
+            };
+          }).filter(Boolean)
+        : [];
+      schedules[teacherId] = {
+        fileName: String(item.fileName || "").trim(),
+        slots: slots,
+        suggestedDays: normalizeDayList(item.suggestedDays),
+        suitableDays: normalizeDayList(item.suitableDays),
+        daysRead: Boolean(item.daysRead),
+        hoursRead: Boolean(item.hoursRead),
+        saved: Boolean(item.saved),
+      };
+    });
+    return schedules;
+  }
+
+  function teacherSuitableOnDay(state, teacherId, weekday) {
+    const schedules = (state && state.lessonSchedules) || {};
+    const record = schedules[teacherId];
+    if (!record || !record.saved) return true;
+    return (record.suitableDays || []).indexOf(Number(weekday)) >= 0;
   }
 
   function normalizeWorkCalendar(raw) {
@@ -801,6 +853,8 @@
     isOfficialHoliday: isOfficialHoliday,
     isHolidayWeekday: isHolidayWeekday,
     normalizeWorkCalendar: normalizeWorkCalendar,
+    normalizeLessonSchedules: normalizeLessonSchedules,
+    teacherSuitableOnDay: teacherSuitableOnDay,
     cellKey: cellKey,
     poolTeachers: poolTeachers,
     placesBySection: placesBySection,

@@ -1,0 +1,130 @@
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const Model = require("../src/model");
+const Schedule = require("../src/schedule");
+
+const uploadedPdf = path.join(__dirname, "fixtures", "ogretmenler.pdf");
+
+function textPdf(lines) {
+  const content = ["BT /F1 12 Tf 40 760 Td"];
+  lines.forEach((line, index) => {
+    const safe = String(line).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+    content.push((index ? "0 -16 Td " : "") + "(" + safe + ") Tj");
+  });
+  content.push("ET");
+  const stream = content.join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    "<< /Length " + Buffer.byteLength(stream) + " >>\nstream\n" + stream + "\nendstream",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(body));
+    body += (index + 1) + " 0 obj\n" + object + "\nendobj\n";
+  });
+  const xref = Buffer.byteLength(body);
+  body += "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+  offsets.slice(1).forEach((offset) => {
+    body += String(offset).padStart(10, "0") + " 00000 n \n";
+  });
+  body += "trailer<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+  return Buffer.from(body);
+}
+
+function scanPdf() {
+  const stream = "q 10 0 0 10 0 0 cm /Im0 Do Q";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /XObject << /Im0 5 0 R >> >> >>",
+    "<< /Length " + Buffer.byteLength(stream) + " >>\nstream\n" + stream + "\nendstream",
+    "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\nX\nendstream",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(body));
+    body += (index + 1) + " 0 obj\n" + object + "\nendobj\n";
+  });
+  const xref = Buffer.byteLength(body);
+  body += "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+  offsets.slice(1).forEach((offset) => {
+    body += String(offset).padStart(10, "0") + " 00000 n \n";
+  });
+  body += "trailer<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+  return Buffer.from(body);
+}
+
+describe("ders programı", () => {
+  it("satır satır PDF gün ve saat okur", async () => {
+    const parsed = await Schedule.parseLessonPdf("program.pdf", textPdf([
+      "Pazartesi 08:00 Matematik",
+      "Carsamba 10:00 Turkce",
+    ]));
+    assert.equal(parsed.daysRead, true);
+    assert.equal(parsed.hoursRead, true);
+    assert.deepEqual(parsed.suggestedDays, [1, 3]);
+  });
+
+  it("tarama PDF uyarı verir ve boş program üretmez", async () => {
+    await assert.rejects(
+      () => Schedule.parseLessonPdf("tarama.pdf", scanPdf()),
+      /tarama gibi görünüyor/
+    );
+  });
+
+  it("yüklenen öğretmen PDF’sinden ders olan günleri önerir", async () => {
+    const parsed = await Schedule.parseLessonPdf("ÖĞRETMENLER.pdf", fs.readFileSync(uploadedPdf));
+    assert.equal(parsed.teachers.length, 18);
+    const state = Model.sampleState();
+    const byName = {};
+    parsed.teachers.forEach((page) => {
+      const teacher = Schedule.matchTeacherName(page.teacherName, state.teachers);
+      if (teacher) byName[teacher.name] = page;
+    });
+    assert.deepEqual(byName["FATMA A. YAYLA"].suggestedDays, [2, 3, 4, 5]);
+    assert.deepEqual(byName["TUĞBA GÜNEŞ"].suggestedDays, [1, 3, 4, 5]);
+    assert.deepEqual(byName["HABİBE BAKAN"].suggestedDays, [1, 2, 4, 5]);
+    assert.deepEqual(byName["İREM ATABEK"].suggestedDays, [2, 3, 4, 5]);
+    assert.deepEqual(byName["YAKUP CİĞERLİ"].suggestedDays, [1, 2, 3, 4]);
+    assert.equal(byName["TUĞBA GÜNEŞ"].hoursRead, true);
+    assert.ok(byName["TUĞBA GÜNEŞ"].slots.some((slot) => slot.weekday === 1 && slot.time));
+    assert.equal(byName["TUĞBA GÜNEŞ"].slots.some((slot) => slot.weekday === 2), false);
+  });
+
+  it("uygun gün kaydı çift nöbet listesini süzer ve kayıtlı haftayı ezmez", async () => {
+    const state = Model.sampleState();
+    const weekBefore = JSON.stringify(state.weeks);
+    const parsed = await Schedule.parseLessonPdf("ÖĞRETMENLER.pdf", fs.readFileSync(uploadedPdf));
+    const tugba = state.teachers.find((teacher) => teacher.name === "TUĞBA GÜNEŞ");
+    const yakup = state.teachers.find((teacher) => teacher.name === "YAKUP CİĞERLİ");
+    const unsaved = state.teachers.find((teacher) => teacher.name === "ÖMER TAN");
+    parsed.teachers.forEach((page) => {
+      const teacher = Schedule.matchTeacherName(page.teacherName, state.teachers);
+      if (!teacher) return;
+      state.lessonSchedules[teacher.id] = {
+        fileName: "ÖĞRETMENLER.pdf",
+        slots: page.slots,
+        suggestedDays: page.suggestedDays,
+        suitableDays: page.suggestedDays.slice(),
+        daysRead: page.daysRead,
+        hoursRead: page.hoursRead,
+        saved: true,
+      };
+    });
+    state.lessonSchedules[tugba.id].suitableDays = [1, 3, 4];
+    const normalized = Model.normalizeState(state);
+    assert.equal(Model.teacherSuitableOnDay(normalized, tugba.id, 2), false);
+    assert.equal(Model.teacherSuitableOnDay(normalized, tugba.id, 4), true);
+    assert.equal(Model.teacherSuitableOnDay(normalized, yakup.id, 5), false);
+    assert.equal(Model.teacherSuitableOnDay(normalized, yakup.id, 2), true);
+    assert.equal(Model.teacherSuitableOnDay(normalized, unsaved.id, 2), true);
+    assert.equal(JSON.stringify(normalized.weeks), weekBefore);
+  });
+});

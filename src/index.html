@@ -29,6 +29,7 @@
         <button type="button" class="tab" data-tab="ogretmenler" data-testid="tab-ogretmenler">Öğretmenler</button>
         <button type="button" class="tab" data-tab="sabitleme" data-testid="tab-sabitleme">Sabitleme</button>
         <button type="button" class="tab" data-tab="cift" data-testid="tab-cift">Çift nöbet</button>
+        <button type="button" class="tab" data-tab="program" data-testid="tab-program">Ders programı</button>
         <button type="button" class="tab" data-tab="ayarlar" data-testid="tab-ayarlar">Ayarlar</button>
       </nav>
 
@@ -204,6 +205,30 @@
           </div>
         </section>
 
+        <section id="panel-program" class="panel" data-testid="panel-program">
+          <p class="lead">Her öğretmen için PDF ders programı yükleyin. Birden fazla öğretmenin programı aynı PDF’de ise toplu yükleme listedeki adlarla eşleştirir. Gün ve ders saatleri okunursa uygun günler önerilir. Uygun günleri işaretleyip kaydedin. Çift nöbet seçiminde yalnızca o gün uygun işaretli öğretmenler listelenir. Uygun günü henüz kaydedilmemiş öğretmenler listede kalır. Metni okunamayan tarama PDF uyarı verir ve boş program kaydetmez. Ders programı kaydı kayıtlı haftaları değiştirmez.</p>
+          <div class="program-bulk">
+            <label>Toplu ders programı PDF
+              <input id="programBulkFile" data-testid="program-bulk-file" type="file" accept=".pdf,application/pdf" />
+            </label>
+            <p id="programBulkStatus" class="program-read" data-testid="program-bulk-status">Toplu PDF seçilmedi.</p>
+          </div>
+          <div class="table-wrap">
+            <table id="scheduleProgramTable" data-testid="schedule-program-table">
+              <thead>
+                <tr>
+                  <th>Öğretmen</th>
+                  <th>PDF ders programı</th>
+                  <th>Okunan gün ve saat</th>
+                  <th>Uygun günler</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
         <section id="panel-ayarlar" class="panel" data-testid="panel-ayarlar">
           <div class="settings-tabs" role="tablist" data-testid="settings-tabs">
             <button type="button" class="settings-tab is-open" role="tab" aria-selected="true" data-settings-tab="okul" data-testid="settings-tab-okul">Okul ve imza</button>
@@ -363,6 +388,7 @@
 
     <script src="model.js"></script>
     <script src="calendar.js"></script>
+    <script src="schedule.js"></script>
     <script src="scheduler.js"></script>
     <script src="storage.js"></script>
     <script src="export-sheet.js"></script>

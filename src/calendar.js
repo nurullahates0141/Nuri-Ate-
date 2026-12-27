@@ -797,6 +797,123 @@
     return lines.join("\n");
   }
 
+  async function extractPdfLayout(data) {
+    const bytes = pdfBytes(data);
+    if (latin1(bytes.slice(0, 5)) !== "%PDF-") throw new Error("PDF dosyası okunamadı.");
+    const parsed = parsePdfObjects(bytes);
+    const objects = parsed.objects;
+    const fontCache = {};
+    const items = [];
+
+    async function fontsFor(resourceText) {
+      const ids = fontMapFromResources(resourceText || "", objects);
+      const fonts = {};
+      const names = Object.keys(ids);
+      for (let i = 0; i < names.length; i += 1) fonts[names[i]] = await loadFont(objects, ids[names[i]], fontCache);
+      return fonts;
+    }
+
+    function decodeRun(raw, match, font) {
+      let text = "";
+      if (raw.endsWith("Tj") && raw[0] === "(") {
+        text += decodePdfLiteral(raw.slice(1, raw.lastIndexOf(")")));
+      } else if (raw.endsWith("Tj") && raw[0] === "<") {
+        text += decodePdfHex(match[2], font);
+      } else if (raw.endsWith("TJ")) {
+        const arr = match[3] || "";
+        const part = /\((?:\\.|[^\\)])*\)|<([0-9A-Fa-f\s]+)>/g;
+        let piece;
+        while ((piece = part.exec(arr))) {
+          if (piece[0][0] === "(") text += decodePdfLiteral(piece[0].slice(1, -1));
+          else text += decodePdfHex(piece[1], font);
+        }
+      }
+      return text;
+    }
+
+    async function readLayout(content, fonts, seen, page) {
+      const text = latin1(content);
+      let current = null;
+      let x = 0;
+      let y = 0;
+      const token = /\/([A-Za-z0-9]+)\s+[\d.]+\s+Tf|\((?:\\.|[^\\)])*\)\s*Tj|<([0-9A-Fa-f\s]+)>\s*Tj|\[(.*?)\]\s*TJ|(-?[\d.]+)\s+(-?[\d.]+)\s+Td|T\*|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm|\/([A-Za-z0-9]+)\s+Do/g;
+      let match;
+      while ((match = token.exec(text))) {
+        const raw = match[0];
+        if (raw.endsWith("Tf")) {
+          current = raw.split(/\s+/)[0].slice(1);
+          continue;
+        }
+        if (raw.endsWith("Do")) {
+          await drawLayout(match[12], fonts, seen, page);
+          continue;
+        }
+        if (raw.endsWith("Tm")) {
+          x = Number(match[10]);
+          y = Number(match[11]);
+          continue;
+        }
+        if (raw.endsWith("Td")) {
+          x += Number(match[4]);
+          y += Number(match[5]);
+          continue;
+        }
+        if (raw === "T*") continue;
+        const piece = decodeRun(raw, match, fonts[current] || null);
+        if (piece) items.push({ page: page, text: piece, x: x, y: y });
+      }
+    }
+
+    async function drawLayout(name, fonts, seen, page) {
+      const ids = Object.keys(objects);
+      for (let i = 0; i < ids.length; i += 1) {
+        const body = objects[ids[i]].body;
+        if (body.indexOf("/Subtype /Form") < 0 && body.indexOf("/Subtype/Form") < 0) continue;
+        if (seen[ids[i]]) continue;
+        const stream = await pdfStreamBytes(body);
+        if (!stream) continue;
+        seen[ids[i]] = true;
+        const resources = await resolveResourceDict(body, objects);
+        const formFonts = await fontsFor(resources);
+        await readLayout(stream, Object.keys(formFonts).length ? formFonts : fonts, seen, page);
+      }
+    }
+
+    const pageIds = Object.keys(objects).filter(function (id) {
+      const body = objects[id].body;
+      return /\/Type\s*\/Page\b/.test(body) && !/\/Type\s*\/Pages\b/.test(body);
+    });
+    const seen = {};
+    for (let p = 0; p < pageIds.length; p += 1) {
+      const body = objects[pageIds[p]].body;
+      const resources = await resolveResourceDict(body, objects);
+      const fonts = await fontsFor(resources);
+      const contentIds = [];
+      const single = body.match(/\/Contents\s+(\d+)\s+0\s+R/);
+      const many = body.match(/\/Contents\s*\[([\s\S]*?)\]/);
+      if (single) contentIds.push(Number(single[1]));
+      else if (many) {
+        const refs = many[1].match(/(\d+)\s+0\s+R/g) || [];
+        refs.forEach(function (ref) { contentIds.push(Number(String(ref).split(/\s+/)[0])); });
+      }
+      for (let c = 0; c < contentIds.length; c += 1) {
+        const contentObj = objects[contentIds[c]];
+        if (!contentObj) continue;
+        const stream = await pdfStreamBytes(contentObj.body);
+        if (stream) await readLayout(stream, fonts, seen, p);
+      }
+      const xobjectDict = namedDict(resources, "XObject");
+      if (xobjectDict) {
+        const refs = xobjectDict.match(/\/([A-Za-z0-9]+)\s+(\d+)\s+0\s+R/g) || [];
+        for (let x = 0; x < refs.length; x += 1) {
+          const name = refs[x].replace(/^\//, "").split(/\s+/)[0];
+          await drawLayout(name, fonts, seen, p);
+        }
+      }
+    }
+    return items;
+  }
+
   function pdfHasReadableText(text) {
     const letters = String(text || "").replace(/[^A-Za-zÇĞİÖŞÜçğıöşü]/g, "");
     return letters.length >= 12;
@@ -829,6 +946,7 @@
     parseCsv: parseCsv,
     parseXlsx: parseXlsx,
     extractPdfText: extractPdfText,
+    extractPdfLayout: extractPdfLayout,
     entriesFromText: entriesFromText,
     buildCalendar: buildCalendar,
     classify: classify,

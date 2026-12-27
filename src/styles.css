@@ -60,6 +60,12 @@ button { cursor: pointer; }
 .rules-card .check input { margin-top: 3px; }
 #calendarList { margin: 0; padding-left: 18px; }
 #calendarFile { display: block; margin-top: 6px; }
+.program-bulk { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: end; margin: 0 0 14px; }
+.program-bulk label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.program-days { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.program-days label { flex-direction: row; align-items: center; gap: 4px; font-size: 13px; }
+.program-file { display: block; margin-top: 6px; max-width: 220px; }
+.program-read { font-size: 13px; color: var(--muted); }
 textarea {
   border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: white; resize: vertical;
 }
