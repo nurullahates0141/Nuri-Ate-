@@ -604,15 +604,19 @@
         ? item.slots.map(function (slot) {
             const weekday = Number(slot && slot.weekday);
             if (weekday < 1 || weekday > 5) return null;
-            return {
+            const next = {
               weekday: weekday,
               time: String((slot && slot.time) || "").trim(),
               text: String((slot && slot.text) || "").trim(),
             };
+            const source = String((slot && slot.source) || "").trim();
+            if (source) next.source = source;
+            return next;
           }).filter(Boolean)
         : [];
       schedules[teacherId] = {
         fileName: String(item.fileName || "").trim(),
+        fileNames: Array.isArray(item.fileNames) ? item.fileNames.map(function (name) { return String(name || "").trim(); }).filter(Boolean) : [],
         slots: slots,
         suggestedDays: normalizeDayList(item.suggestedDays),
         suitableDays: normalizeDayList(item.suitableDays),

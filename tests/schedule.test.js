@@ -187,4 +187,37 @@ describe("ders programı", () => {
     const blackMatched = blackWhite.teachers.filter((page) => Schedule.matchTeacherName(page.teacherName, state.teachers));
     assert.equal(blackMatched.length, 11);
   });
+
+  it("ilkokul ve ortaokul toplu PDF birbirinin programını silmez", async () => {
+    const state = Model.sampleState();
+    const weekBefore = JSON.stringify(state.weeks);
+    const elementary = await Schedule.parseLessonPdf("dc.PDF", fs.readFileSync(elementaryPdf));
+    const blackWhite = await Schedule.parseLessonPdf("ÖĞRETMEN SİYAH BEYAZ.pdf", fs.readFileSync(blackWhitePdf));
+    function applyAll(parsed, fileName) {
+      parsed.teachers.forEach((page) => {
+        const teacher = Schedule.matchTeacherName(page.teacherName, state.teachers);
+        if (!teacher) return;
+        state.lessonSchedules[teacher.id] = Schedule.mergeTeacherSchedule(state.lessonSchedules[teacher.id], fileName, page);
+      });
+    }
+    applyAll(blackWhite, "ÖĞRETMEN SİYAH BEYAZ.pdf");
+    applyAll(elementary, "dc.PDF");
+    const derya = state.teachers.find((teacher) => teacher.name === "DERYA EREKLİ");
+    const yayla = state.teachers.find((teacher) => teacher.name === "FATMA A. YAYLA");
+    const tugba = state.teachers.find((teacher) => teacher.name === "TUĞBA GÜNEŞ");
+    assert.match(state.lessonSchedules[derya.id].fileName, /dc\.PDF/);
+    assert.match(state.lessonSchedules[yayla.id].fileName, /ÖĞRETMEN SİYAH BEYAZ\.pdf/);
+    assert.ok(state.lessonSchedules[derya.id].slots.some((slot) => /1A/.test(slot.text) && /HAYAT BİLGİSİ/.test(slot.text)));
+    assert.ok(state.lessonSchedules[yayla.id].slots.some((slot) => /5A/.test(slot.text) && /TRK/.test(slot.text)));
+    assert.ok(state.lessonSchedules[tugba.id].slots.some((slot) => /4A/.test(slot.text)));
+    assert.ok(state.lessonSchedules[tugba.id].slots.some((slot) => /DKAB|AHLAK|PEYGAMBER/.test(slot.text)));
+    const edited = state.lessonSchedules[derya.id].slots.map((slot) => (
+      slot.weekday === 1 && slot.time === "09:00" ? Object.assign({}, slot, { text: "1A MATEMATİK" }) : slot
+    ));
+    state.lessonSchedules[derya.id].slots = edited;
+    const normalized = Model.normalizeState(state);
+    assert.equal(normalized.lessonSchedules[derya.id].slots.find((slot) => slot.weekday === 1 && slot.time === "09:00").text, "1A MATEMATİK");
+    assert.ok(normalized.lessonSchedules[yayla.id].slots.some((slot) => /5A/.test(slot.text)));
+    assert.equal(JSON.stringify(normalized.weeks), weekBefore);
+  });
 });

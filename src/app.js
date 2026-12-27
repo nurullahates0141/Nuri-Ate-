@@ -890,8 +890,13 @@
   }
 
   function programCellText(record, weekday, time) {
-    const slot = ((record && record.slots) || []).find((item) => Number(item.weekday) === weekday && item.time === time);
-    return slot ? slot.text || "" : "";
+    const texts = [];
+    ((record && record.slots) || []).forEach((item) => {
+      if (Number(item.weekday) !== weekday || item.time !== time) return;
+      const text = String(item.text || "").trim();
+      if (text && texts.indexOf(text) < 0) texts.push(text);
+    });
+    return texts.join(" · ");
   }
 
   function renderProgramDetail(force) {
@@ -955,11 +960,16 @@
     box.querySelectorAll('[data-program-cell="' + teacherId + '"]').forEach((field) => {
       const text = field.value.trim();
       if (!text) return;
-      slots.push({
-        weekday: Number(field.getAttribute("data-weekday")),
-        time: field.getAttribute("data-time"),
+      const weekday = Number(field.getAttribute("data-weekday"));
+      const time = field.getAttribute("data-time");
+      const previous = (current.slots || []).find((slot) => Number(slot.weekday) === weekday && slot.time === time);
+      const next = {
+        weekday: weekday,
+        time: time,
         text: text,
-      });
+      };
+      if (previous && previous.source) next.source = previous.source;
+      slots.push(next);
     });
     const suggested = Schedule.daysFromSlots(slots);
     const followProgram = !current.saved || sameDayList(current.suitableDays, previousSuggested);
@@ -975,16 +985,7 @@
 
   function applyLessonSchedule(teacherId, fileName, parsed) {
     state.lessonSchedules = state.lessonSchedules || {};
-    const suggested = (parsed.suggestedDays || []).slice();
-    state.lessonSchedules[teacherId] = {
-      fileName: fileName,
-      slots: parsed.slots || [],
-      suggestedDays: suggested,
-      suitableDays: suggested.slice(),
-      daysRead: Boolean(parsed.daysRead),
-      hoursRead: Boolean(parsed.hoursRead),
-      saved: true,
-    };
+    state.lessonSchedules[teacherId] = Schedule.mergeTeacherSchedule(state.lessonSchedules[teacherId], fileName, parsed);
   }
 
   function readPdfFile(file) {

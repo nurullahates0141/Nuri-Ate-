@@ -206,11 +206,13 @@
     (slots || []).forEach(function (slot) {
       const key = slot.weekday + "|" + slot.time;
       if (!groups[key]) {
-        groups[key] = { weekday: slot.weekday, time: slot.time, parts: [] };
+        groups[key] = { weekday: slot.weekday, time: slot.time, parts: [], sources: [] };
         order.push(key);
       }
       const text = String(slot.text || "").trim();
       if (text && groups[key].parts.indexOf(text) < 0) groups[key].parts.push(text);
+      const source = String(slot.source || "").trim();
+      if (source && groups[key].sources.indexOf(source) < 0) groups[key].sources.push(source);
     });
     return order.map(function (key) {
       const group = groups[key];
@@ -219,7 +221,9 @@
         const bClass = /^\d{1,2}\s*[A-Za-zÇĞİÖŞÜçğıöşü]$/.test(b) ? 0 : 1;
         return aClass - bClass;
       });
-      return { weekday: group.weekday, time: group.time, text: parts.join(" ") };
+      const combined = { weekday: group.weekday, time: group.time, text: parts.join(" ") };
+      if (group.sources.length) combined.source = group.sources.join(" + ");
+      return combined;
     });
   }
 
@@ -528,6 +532,82 @@
     }).filter(function (teacher) { return teacher.slots.length; });
   }
 
+  function splitFileNames(value) {
+    const names = [];
+    String(value || "").split(/\s*\+\s*/).forEach(function (part) {
+      const name = part.trim();
+      if (name && names.indexOf(name) < 0) names.push(name);
+    });
+    return names;
+  }
+
+  function recordFileNames(record) {
+    const names = [];
+    function add(value) {
+      splitFileNames(value).forEach(function (name) {
+        if (names.indexOf(name) < 0) names.push(name);
+      });
+    }
+    if (!record) return names;
+    add(record.fileName);
+    (record.fileNames || []).forEach(add);
+    (record.slots || []).forEach(function (slot) { add(slot && slot.source); });
+    return names;
+  }
+
+  function slotBelongsToFile(slot, fileName, record) {
+    const name = String(fileName || "").trim();
+    const source = String((slot && slot.source) || "").trim();
+    if (source) return splitFileNames(source).indexOf(name) >= 0 && splitFileNames(source).length === 1;
+    const names = recordFileNames(record);
+    return names.length === 1 && names[0] === name;
+  }
+
+  function mergeTeacherSchedule(current, fileName, parsed) {
+    const name = String(fileName || "").trim();
+    const previous = current && typeof current === "object" ? current : null;
+    const kept = ((previous && previous.slots) || []).filter(function (slot) {
+      return !slotBelongsToFile(slot, name, previous);
+    }).map(function (slot) {
+      const names = recordFileNames(previous);
+      return {
+        weekday: slot.weekday,
+        time: slot.time,
+        text: slot.text,
+        source: slot.source || (names.length === 1 ? names[0] : (previous && previous.fileName) || ""),
+      };
+    });
+    const incoming = ((parsed && parsed.slots) || []).map(function (slot) {
+      return {
+        weekday: slot.weekday,
+        time: slot.time,
+        text: slot.text,
+        source: name,
+      };
+    });
+    const slots = kept.concat(incoming).filter(function (slot) {
+      return String(slot.text || "").trim();
+    });
+    const suggested = daysFromSlots(slots);
+    const fileNames = [];
+    slots.forEach(function (slot) {
+      splitFileNames(slot.source).forEach(function (item) {
+        if (fileNames.indexOf(item) < 0) fileNames.push(item);
+      });
+    });
+    if (name && fileNames.indexOf(name) < 0) fileNames.push(name);
+    return {
+      fileName: fileNames.join(" + "),
+      fileNames: fileNames,
+      slots: slots,
+      suggestedDays: suggested,
+      suitableDays: suggested.slice(),
+      daysRead: suggested.length > 0,
+      hoursRead: slots.length > 0,
+      saved: true,
+    };
+  }
+
   function matchTeacherName(pdfName, teachers) {
     const repaired = repairPdfText(pdfName);
     const key = foldName(repaired);
@@ -579,6 +659,7 @@
     parseLayout: parseLayout,
     combineLessonSlots: combineLessonSlots,
     daysFromSlots: daysFromSlots,
+    mergeTeacherSchedule: mergeTeacherSchedule,
     matchTeacherName: matchTeacherName,
     foldName: foldName,
     pdfHasReadableText: pdfHasReadableText,
