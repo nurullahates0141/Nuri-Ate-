@@ -1,0 +1,13 @@
+name = "nobet-cizelgesi"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# D1 kimliğini `npx wrangler d1 create nobet-cizelgesi` çıktısından yapıştırın.
+# Kimlik bilgisi uydurulmamıştır; dağıtımdan önce sizin hesabınıza göre doldurulmalıdır.
+[[d1_databases]]
+binding = "DB"
+database_name = "nobet-cizelgesi"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Gizli jetonu koda yazmayın:
+#   npx wrangler secret put SYNC_TOKEN
